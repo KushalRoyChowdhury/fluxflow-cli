@@ -1,6 +1,14 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
+    "5.15.0": {
+        "note": "NOVEMBER 29",
+        "added": [],
+        "changed": [
+            "Reworked on system protocol markers to be more \"efficient\". No breaking change but recomended to not continue on old chats *(chats created before `v5.15`)*."
+        ],
+        "fixes": []
+    },
     "5.14.2": {
         "note": "NOVEMBER 28",
         "added": [
