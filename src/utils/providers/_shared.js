@@ -62,8 +62,8 @@ export async function hash(input) {
 export const convertChannelThinkTags = (str) => {
     if (typeof str !== 'string') return str;
     return str
-        .replace(/<\|channel>thought/gi, '<think_fluxflow>')
-        .replace(/<channel\|>/gi, '</think_fluxflow>');
+        .replace(/<\|channel>thought/gi, '<thoughts>')
+        .replace(/<channel\|>/gi, '</thoughts>');
 };
 
 /**

@@ -58,26 +58,26 @@ export const extractCompletion = (raw) => {
  */
 const buildUserPrompt = ({ prefix = '', suffix = '', fileName = '', language = '', recentChanges = '', clipboard = '' }) => {
     const recent = recentChanges
-        ? ['### Recent manual changes (context):', recentChanges, '']
+        ? ['<ideContext>', 'Recent manual changes:', recentChanges, '</ideContext>', '']
         : [];
     const clip = clipboard
-        ? ['### Clipboard (context):', clipboard, '']
+        ? ['<clipboard>', clipboard, '</clipboard>', '']
         : [];
     return [
         `File: ${fileName}`,
         `Language: ${language}`,
         '',
-        '### Code before cursor:',
+        'Code before cursor:',
         prefix,
         '',
-        '[cursor here]',
+        '<cursor/>',
         '',
-        '### Code after cursor:',
+        'Code after cursor:',
         suffix,
         '',
         ...recent,
         ...clip,
-        '### Completion to insert at cursor:'
+        'Completion to insert at cursor:'
     ].join('\n');
 };
 

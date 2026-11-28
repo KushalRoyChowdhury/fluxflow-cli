@@ -121,7 +121,7 @@ export const invoke = async (args, context = {}) => {
             }
 
             // Nudge main agent with complete Answer tool call syntax (JIT injection saves turn tokens)
-            addPendingNudge(`[SYSTEM] Background subagent "${taskEntry.title}" is WAITING FOR YOUR INPUT: "${questionText}"\nRespond using tool: [action:Answer(id="${taskId}", answer="...")]\n[/SYSTEM]`);
+            addPendingNudge(`<system> Background subagent "${taskEntry.title}" is WAITING FOR YOUR INPUT: "${questionText}"\nRespond using tool: [action:Answer(id="${taskId}", answer="...")]\n</system>`);
 
             const answer = await qPromise;
             return answer;
@@ -208,7 +208,7 @@ export const invoke = async (args, context = {}) => {
         if (context.onSubagentUpdate) {
             context.onSubagentUpdate();
         }
-        addPendingNudge(`[SYSTEM] Background subagent "${taskEntry.title}" (id: ${taskId}) has FINISHED. Call GetProgress(id="${taskId}") to see the final result. [/SYSTEM]`);
+        addPendingNudge(`<system> Background subagent "${taskEntry.title}" (id: ${taskId}) has FINISHED. Call GetProgress(id="${taskId}") to see the final result. </system>`);
         if (taskEntry._resolveCompletion) taskEntry._resolveCompletion(finalAnswer);
     }).catch(async (err) => {
         const { isTerminationSignaled } = await import('../utils/ai.js');
@@ -230,7 +230,7 @@ export const invoke = async (args, context = {}) => {
         if (context.onSubagentUpdate) {
             context.onSubagentUpdate();
         }
-        addPendingNudge(`[SYSTEM] Background subagent "${taskEntry.title}" (id: ${taskId}) FAILED with error: ${err.message}. [/SYSTEM]`);
+        addPendingNudge(`<system> Background subagent "${taskEntry.title}" (id: ${taskId}) FAILED with error: ${err.message}. </system>`);
         if (taskEntry._rejectCompletion) taskEntry._rejectCompletion(err);
     });
 

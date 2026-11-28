@@ -368,26 +368,26 @@ export function buildCompletionMessages(
     ctx: { prefix: string; suffix: string; fileName: string; language: string; recentChanges?: string; clipboard?: string }
 ): Array<{ role: string; content: string }> {
     const recent = ctx.recentChanges
-        ? ['### Recent manual changes (context):', ctx.recentChanges, '']
+        ? ['<ideContext>', 'Recent manual changes:', ctx.recentChanges, '</ideContext>', '']
         : [];
     const clip = ctx.clipboard
-        ? ['### Clipboard (additional context):', ctx.clipboard, '']
+        ? ['<clipboard>', ctx.clipboard, '</clipboard>', '']
         : [];
     const user = [
         `File: ${ctx.fileName}`,
         `Language: ${ctx.language}`,
         '',
-        '### Code before cursor:',
+        'Code before cursor:',
         ctx.prefix,
         '',
-        '[cursor here]',
+        '<cursor/>',
         '',
-        '### Code after cursor:',
+        'Code after cursor:',
         ctx.suffix,
         '',
         ...recent,
         ...clip,
-        '### Completion to insert at cursor:'
+        'Completion to insert at cursor:'
     ].join('\n');
 
     return [
@@ -1867,10 +1867,10 @@ async function getIDEContext() {
         }
 
         if (workspaceErrors.length > 0) {
-            context.diagnostics = `[WORKSPACE ERRORS]:\n${workspaceErrors.join('\n\n')}`;
+            context.diagnostics = `<errors>\n${workspaceErrors.join('\n\n')}\n</errors>`;
         }
         if (workspaceWarnings.length > 0) {
-            context.warnings = `[WORKSPACE WARNINGS/LINT]:\n${workspaceWarnings.join('\n\n')}`;
+            context.warnings = `<warnings>\n${workspaceWarnings.join('\n\n')}\n</warnings>`;
         }
 
         context.full_content = activeEditor.document.getText();

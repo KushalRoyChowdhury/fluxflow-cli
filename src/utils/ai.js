@@ -87,10 +87,10 @@ const RE_CHANNEL_THINK_CLOSE = /<channel\|>/gi;
 
 export const convertChannelThinkTags = (str) => {
     if (typeof str !== 'string') return str;
-    return str.replace(RE_CHANNEL_THINK_OPEN, '<think_fluxflow>').replace(RE_CHANNEL_THINK_CLOSE, '</think_fluxflow>');
+    return str.replace(RE_CHANNEL_THINK_OPEN, '<thoughts>').replace(RE_CHANNEL_THINK_CLOSE, '</thoughts>');
 };
 
-export const RE_LEADING_THINK = /^\s*(?:<think_fluxflow[^>]*>|<\|channel>thought|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\]|$)/i;
+export const RE_LEADING_THINK = /^\s*(?:<thoughts[^>]*>|<\|channel>thought|\[thoughts\])[\s\S]*?(?:<\/thoughts>|<channel\|>|\[\/thoughts\]|$)/i;
 
 export const isInsideBacktick = (str, idx, matchLen = 1) => {
     // Check if the match is wrapped specifically in inline backtick: `...`
@@ -99,9 +99,9 @@ export const isInsideBacktick = (str, idx, matchLen = 1) => {
     return prevChar === '`' && nextChar === '`';
 };
 
-// Finds the genuine, outermost </think_fluxflow> closing tag outside backticks
+// Finds the genuine, outermost </thoughts> closing tag outside backticks
 export const findGenuineThinkClose = (str) => {
-    const regex = /(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\])/gi;
+    const regex = /(?:<\/thoughts>|<channel\|>|\[\/thoughts\])/gi;
     let match;
     while ((match = regex.exec(str)) !== null) {
         if (isInsideBacktick(str, match.index, match[0].length)) continue;
@@ -112,7 +112,7 @@ export const findGenuineThinkClose = (str) => {
 
 export const getLeadingThinkBlock = (text) => {
     if (!text || typeof text !== 'string') return null;
-    const openMatch = text.match(/^\s*(?:<think_fluxflow[^>]*>|<\|channel>thought|\[think_fluxflow\])/i);
+    const openMatch = text.match(/^\s*(?:<thoughts[^>]*>|<\|channel>thought|\[thoughts\])/i);
     if (!openMatch) return null;
     const afterOpenIndex = openMatch.index + openMatch[0].length;
     const afterOpenText = text.substring(afterOpenIndex);
@@ -140,10 +140,10 @@ export const stripLeadingThinking = (text) => {
     return leading.remainingText.trimStart();
 };
 
-const RE_STRIP_THINK_CLOSED = /(?:<think_fluxflow>|<\|channel>thought|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\])/gi;
-const RE_STRIP_THINK_OPEN = /(?:<think_fluxflow>|<\|channel>thought|\[think_fluxflow\])[\s\S]*$/gi;
-const RE_STRIP_THINK_SIMPLE = /(?:<think_fluxflow>|<\|channel>thought|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\]|$)/gi;
-const RE_STRIP_THINK_FULL = /(?:<think_fluxflow>|<\|channel>thought|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\]|$)/gi;
+const RE_STRIP_THINK_CLOSED = /(?:<thoughts>|<\|channel>thought|\[thoughts\])[\s\S]*?(?:<\/thoughts>|<channel\|>|\[\/thoughts\])/gi;
+const RE_STRIP_THINK_OPEN = /(?:<thoughts>|<\|channel>thought|\[thoughts\])[\s\S]*$/gi;
+const RE_STRIP_THINK_SIMPLE = /(?:<thoughts>|<\|channel>thought|\[thoughts\])[\s\S]*?(?:<\/thoughts>|<channel\|>|\[\/thoughts\]|$)/gi;
+const RE_STRIP_THINK_FULL = /(?:<thoughts>|<\|channel>thought|\[thoughts\])[\s\S]*?(?:<\/thoughts>|<channel\|>|\[\/thoughts\]|$)/gi;
 const RE_BACKTICK_SPAN = /`[^`\r\n]*`/g;
 const RE_BACKTICK_OPEN = /`[^`\r\n]*$/;  // unclosed same-line span — handles streaming on the current line only
 const RE_KIMI_TOOL_CALL = /<\|\s*tool_call_begin\s*\|>\s*(?:(?:tool|functions)\b[\s._]*)*([a-zA-Z0-9_]+)(?::\d+)?\s*<\|\s*tool_call_argument_begin\s*\|>([\s\S]*?)<\|\s*tool_call_end\s*\|>/gi;
@@ -262,7 +262,7 @@ export const getCleanGroupedLength = (rawHistory) => {
                     const summaryIndex = text.indexOf('**CONTEXT SUMMARY OF PREVIOUS TURNS');
                     if (summaryIndex !== -1) {
                         const prefix = text.substring(0, summaryIndex);
-                        const metadataIndex = prefix.lastIndexOf('[SYSTEM METADATA]');
+                        const metadataIndex = prefix.lastIndexOf('<metadata>');
                         if (metadataIndex !== -1) {
                             text = text.substring(metadataIndex).trim();
                         } else {
@@ -270,8 +270,8 @@ export const getCleanGroupedLength = (rawHistory) => {
                         }
                     }
                 } else {
-                    const userIndex = text.lastIndexOf('[USER]');
-                    const userPromptIndex = text.lastIndexOf('[USER PROMPT]');
+                    const userIndex = text.lastIndexOf('<user>');
+                    const userPromptIndex = text.lastIndexOf('<user>');
                     if (userIndex !== -1) {
                         text = text.substring(userIndex + 6).trim();
                     } else if (userPromptIndex !== -1) {
@@ -2029,9 +2029,29 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         // Clean up past user turns in modifiedHistory to strip out bulky system metadata/directory structures
         modifiedHistory = modifiedHistory.map(msg => {
             if (msg.role === 'user' && msg.text) {
-                const match = msg.text.match(/\[USER\]([\s\S]*?)\[\/USER\]/);
-                if (match) {
-                    return { ...msg, text: match[1].trim() };
+                const txt = msg.text;
+                let extracted = null;
+
+                const userStart = txt.lastIndexOf('<user>');
+                if (userStart !== -1) {
+                    const userEnd = txt.lastIndexOf('</user>');
+                    if (userEnd > userStart + '<user>'.length) {
+                        extracted = txt.slice(userStart + '<user>'.length, userEnd).trim();
+                    }
+                }
+
+                if (extracted === null) {
+                    const legacyStart = txt.lastIndexOf('[USER]');
+                    if (legacyStart !== -1) {
+                        const legacyEnd = txt.lastIndexOf('[/USER]');
+                        if (legacyEnd > legacyStart + '[USER]'.length) {
+                            extracted = txt.slice(legacyStart + '[USER]'.length, legacyEnd).trim();
+                        }
+                    }
+                }
+
+                if (extracted !== null) {
+                    return { ...msg, text: extracted };
                 }
             }
             return { ...msg };
@@ -2170,13 +2190,13 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         if (hasExistingTurnsAfterCompression && currentSummary) {
             if (modifiedHistory[0] && (modifiedHistory[0].role === 'user' || modifiedHistory[0].role === 'system')) {
                 if (!modifiedHistory[0].text.includes('**CONTEXT SUMMARY OF PREVIOUS TURNS')) {
-                    modifiedHistory[0].text = `[SYSTEM METADATA]\n**CONTEXT SUMMARY OF PREVIOUS TURNS (PRIORITY: DYNAMIC)**\n${currentSummary}\n\n[USER] ${modifiedHistory[0].text}`;
+                    modifiedHistory[0].text = `<metadata>\n**CONTEXT SUMMARY OF PREVIOUS TURNS (PRIORITY: DYNAMIC)**\n${currentSummary}\n</metadata>\n\n<user> ${modifiedHistory[0].text}`;
                     yield { type: 'summary_injected', content: { id: modifiedHistory[0].id, text: modifiedHistory[0].text } };
                 }
             }
         }
 
-        const activeSummaryBlock = (currentSummary && !hasExistingTurnsAfterCompression) ? `\n[SYSTEM METADATA]\n**CONTEXT SUMMARY OF PREVIOUS TURNS**\n${currentSummary}\n` : '';
+        const activeSummaryBlock = (currentSummary && !hasExistingTurnsAfterCompression) ? `\n<metadata>\n**CONTEXT SUMMARY OF PREVIOUS TURNS**\n${currentSummary}\n</metadata>\n` : '';
 
         const dynamicDirAwareness = !!systemSettings?.dynamicDirAwareness;
         const sysInstructionCacheKey = `${chatId}|${aiProvider}|${thinkingLevel}|${modelName}|${profile}|${dynamicDirAwareness}`;
@@ -2210,7 +2230,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         let ideBlock = "";
         if (ideCtx) {
             if (ideCtx.file_focused !== "none") {
-                ideBlock = "\n[Additional IDE Context]\n";
+                ideBlock = "\n<ideContext>\n";
                 const relFocused = path.relative(process.cwd(), ideCtx.file_focused);
                 const relOpened = (ideCtx.opened_editors || []).map(p => {
                     const rel = path.relative(process.cwd(), p);
@@ -2268,6 +2288,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 if (isLintRequest && ideCtx.warnings) {
                     ideBlock += `\n**Lint Warnings**:\n${ideCtx.warnings}\n`;
                 }
+                ideBlock += '\n</ideContext>\n';
             } else {
                 // ideBlock += `No file currently focused.`;
             }
@@ -2438,7 +2459,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         const isForceReasoning = process.env.forcedReasoning || false;
 
         const thinkingPolicyBlock = (thinkingLevel !== 'Fast' && ((aiProvider === 'Mistral' && !hasModelReasoning(modelName)) || (thinkingLevel !== 'High' && aiProvider === 'Google')))
-            ? `${((aiProvider === 'Mistral' && !hasModelReasoning(modelName)) || modelName.toLowerCase().startsWith('gemma') || isForceReasoning) ? "[system] strictly follow thinking policy as high priority. do not start a response without <think_fluxflow>...</think_fluxflow> [/system]\n" : ""}`
+            ? `${((aiProvider === 'Mistral' && !hasModelReasoning(modelName)) || modelName.toLowerCase().startsWith('gemma') || isForceReasoning) ? "<system> strictly follow thinking policy as high priority. do not start a response without <thoughts>...</thoughts> </system>\n" : ""}`
             : '';
 
         let clipboardContext = '';
@@ -2476,7 +2497,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
             cleanPromptForModel = cleanPromptForModel.replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
 
-            skillCreationPrompt = `[system] ## Skill Creation Rules\n* ${scopeSpecified ? scopeSpecified === 'project' ? "Creation path: ./skills/skillName?/SKILL.md\n* If skills folder already present, ReadFolder for existing structure" : "Creation path: ~/.fluxflow/skills/skillName/SKILL.md" : "Extract skill scope, global/project. If not given AskUser. Project scope: ./skills/skillName?/SKILL.md. Global scope: ~/.fluxflow/skills/skillName/SKILL.md\n* If skills folder already present, ReadFolder for existing structure"}\n* SKILL.md should start with YAML frontmatter\n---\nname: skillName\ndescription: concise detail to explain the skill\n---\n* Lazy Loading for long skills:\n - Create references/*.md folder beside SKILL.md\n - Write relative link to this .md in SKILL.md with concise description about content of that reference\n* Similar skill loaded in your prompt? AskUser & offer extending it. If agreed tell them to use \`/skill edit --skillName ...\` and end your turn\n* For any ambiguity AskUser\n* After creation, tell user to restart fluxflow for reindexing${(sessionStats?.tokens || 0) > 24576 ? '\n* Warn: This session is currently long, and reindexing will cause full cache invalidation' : ''}\n[/system]\n`;
+            skillCreationPrompt = `<system> ## Skill Creation Rules\n* ${scopeSpecified ? scopeSpecified === 'project' ? "Creation path: ./skills/skillName?/SKILL.md\n* If skills folder already present, ReadFolder for existing structure" : "Creation path: ~/.fluxflow/skills/skillName/SKILL.md" : "Extract skill scope, global/project. If not given AskUser. Project scope: ./skills/skillName?/SKILL.md. Global scope: ~/.fluxflow/skills/skillName/SKILL.md\n* If skills folder already present, ReadFolder for existing structure"}\n* SKILL.md should start with YAML frontmatter\n---\nname: skillName\ndescription: concise detail to explain the skill\n---\n* Lazy Loading for long skills:\n - Create references/*.md folder beside SKILL.md\n - Write relative link to this .md in SKILL.md with concise description about content of that reference\n* Similar skill loaded in your prompt? AskUser & offer extending it. If agreed tell them to use \`/skill edit --skillName ...\` and end your turn\n* For any ambiguity AskUser\n* After creation, tell user to restart fluxflow for reindexing${(sessionStats?.tokens || 0) > 24576 ? '\n* Warn: This session is currently long, and reindexing will cause full cache invalidation' : ''}\n</system>\n`;
 
         } else if (cleanPromptForModel.startsWith('/skill edit ') || cleanPromptForModel === '/skill edit') {
             isSkillEdit = true;
@@ -2506,7 +2527,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 }
             }
 
-            skillCreationPrompt = `[system] ## Skill Modification Rules\n${skillDir && skillName ? `* Target Skill: ${skillName}\n* Physical Skill path: ${skillFilePath}\n* Skill will have a SKILL.md at this path. And may have lazy loaded *.md files in folders\n* Extract requirements, use file tools with physical disk path\n* Maintain existing conventions, and modify based on requirements\n* Any ambiguity AskUser\n* After completion tell user no reindexing needed, will be auto updated on next #skill read if frontmatter stays same${(sessionStats?.tokens || 0) > 24576 ? '\n* Warn: This session is currently long, if name, description is changed reindex is needed, and will cause a full cache invalidation' : ''}` : "- User didnt provided any structured skill name to modify. Tell them to use proper syntax: `/skill edit --skillName instructions`"}\n[/system]\n`;
+            skillCreationPrompt = `<system> ## Skill Modification Rules\n${skillDir && skillName ? `* Target Skill: ${skillName}\n* Physical Skill path: ${skillFilePath}\n* Skill will have a SKILL.md at this path. And may have lazy loaded *.md files in folders\n* Extract requirements, use file tools with physical disk path\n* Maintain existing conventions, and modify based on requirements\n* Any ambiguity AskUser\n* After completion tell user no reindexing needed, will be auto updated on next #skill read if frontmatter stays same${(sessionStats?.tokens || 0) > 24576 ? '\n* Warn: This session is currently long, if name, description is changed reindex is needed, and will cause a full cache invalidation' : ''}` : "- User didnt provided any structured skill name to modify. Tell them to use proper syntax: `/skill edit --skillName instructions`"}\n</system>\n`;
         }
 
         const hasMovingParts = Boolean(
@@ -2526,7 +2547,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         if (shouldCheckExclude && !hasMovingParts) {
             firstUserMsg = cleanPromptForModel.trim();
         } else {
-            firstUserMsg = `[System Metadata] Time: ${dateTimeStrExclude}${cwdMismatch ? `\nWARNING: CWD Changed from previous: "${lastCwd}" to current: "${process.cwd()}", write change in chat to avoid future path mismatches\n` : ''}${ideBlock}\n${clipboardContext.trim().length > 0 ? `[Clipboard Context]\n- ${clipboardContext.trim()}\n` : ''}${IDEComments ? `[Additional Comments]\n${IDEComments.trimEnd()}\n` : ''}Action format: [action:ActionName(...)]\n[/Metadata]\n${activeSummaryBlock}${thinkingPolicyBlock}${taggedContextStr}${skillCreationPrompt}${wildcardToolingPrompt}[user prompt] ${cleanPromptForModel.trim()} [/user prompt]`.trim();
+            firstUserMsg = `<metadata> Time: ${dateTimeStrExclude}${cwdMismatch ? `\nWARNING: CWD Changed from previous: "${lastCwd}" to current: "${process.cwd()}", write change in chat to avoid future path mismatches\n` : ''}${ideBlock}\n${clipboardContext.trim().length > 0 ? `<clipboard> ${clipboardContext.trim()} </clipboard>\n` : ''}${IDEComments ? `<comments>\n${IDEComments.trimEnd()}\n</comments>\n` : ''}Action format: [action:ActionName(...)]\n</metadata>\n${activeSummaryBlock}${thinkingPolicyBlock}${taggedContextStr}${skillCreationPrompt}${wildcardToolingPrompt}<user> ${cleanPromptForModel.trim()} </user>`.trim();
         }
 
         const userMsgObj = { role: 'user', text: firstUserMsg };
@@ -2666,7 +2687,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     const { captureGriddedScreenshot } = await import('./screen_grid.js');
                     const screenshotData = await captureGriddedScreenshot();
                     if (screenshotData && screenshotData.base64) {
-                        const screenshotMsg = `[system] Fresh Gridded Screen Feedback Captured. Use numeric coordinates. Old screenshots will be removed when new screenshot is captured, summarize in text if context is needed later [/system]`;
+                        const screenshotMsg = `<system> Fresh Gridded Screen Feedback Captured. Use numeric coordinates. Old screenshots will be removed when new screenshot is captured, summarize in text if context is needed later </system>`;
                         const visionPart = {
                             inlineData: {
                                 mimeType: screenshotData.mimeType,
@@ -2747,10 +2768,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 if (hint) {
                     if (hint.startsWith('/btw')) {
                         if (modifiedHistory.length > 0 && modifiedHistory[modifiedHistory.length - 1].role === 'user') {
-                            modifiedHistory[modifiedHistory.length - 1].text += `\n\n[system] User question. Resolve this specific query within '[ANSWER]...[/ANSWER]' concisely, naturally [/system]\n[question] ${hint.replace('/btw', '').trim()} [/question]`;
+                            modifiedHistory[modifiedHistory.length - 1].text += `\n\n<system> User question. Resolve this specific query within '<answer>...</answer>' concisely, naturally </system>\n<question> ${hint.replace('/btw', '').trim()} </question>`;
                         } else {
                             // modifiedHistory.push({ role: 'user', text: `${(thinkingLevel !== 'Fast' && (aiProvider === 'Mistral' || (thinkingLevel !== 'xHigh' && aiProvider === 'Google'))) ? `${(aiProvider === 'Mistral' || modelName.toLowerCase().startsWith('gemma')) ? "[system] USER QUESTION. RESOLVE THIS SPECIFIC QUERY WITHIN '[ANSWER] ... [/ANSWER]' CONCISELY, NATURALLY\n**STRICTLY FOLLOW THINKING POLICY AS HIGH PRIORITY. DO NOT START A RESPONSE WITHOUT <think>...</think>** [/system]\n" : ""}` : ''}[QUESTION] ${hint.replace('/btw', '').trim()} [/QUESTION]` });
-                            modifiedHistory.push({ role: 'user', text: `[system] User question. Resolve this specific query within '[ANSWER]...[/ANSWER]' concisely, naturally [/system]\n[question] ${hint.replace('/btw', '').trim()} [/question]` });
+                            modifiedHistory.push({ role: 'user', text: `<system> User question. Resolve this specific query within '<answer>...</answer>' concisely, naturally </system>\n<question> ${hint.replace('/btw', '').trim()} </question>` });
                         }
                     } else {
                         // Protocol Sync: If last message is 'user', append hint to it to avoid consecutive role errors
@@ -2884,7 +2905,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             }
 
                             if (toolCallSegments.length === 0) {
-                                preToolText = stripNakedXmlTags(text.substring(i, toolIdx));
+                                // Include any already-emitted text (e.g. prose before a backticked/example action
+                                // mention earlier in the message) so the real tool call doesn't nuke it.
+                                preToolText = result + stripNakedXmlTags(text.substring(i, toolIdx));
                             }
 
                             // Find the true matching ']' for [tool:...(...)] or [action:...(...)]
@@ -2942,7 +2965,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 text = text.replace(/\[turn:\s*finish\]/gi, '').replace(/\[\[END\]\]/gi, '').trim();
                                 text = text.replaceAll('\u001b[33mⓘ Request Cancelled\u001b[0m', '*User Cancelled Response Generation*');
                                 text = text.replace(
-                                    /^<think_fluxflow>((?:```[\s\S]*?```|`[^`]*`|(?!<\/think_fluxflow>)[\s\S])*)<\/think_fluxflow>\s*/,
+                                    /^<thoughts>((?:```[\s\S]*?```|`[^`]*`|(?!<\/thoughts>)[\s\S])*)<\/thoughts>\s*/,
                                     '<thoughts> $1 </thoughts>\n\n'
                                   );
                                 if (text.endsWith('\n\n⠀')) {
@@ -2962,7 +2985,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             pt = pt.replace(/\[turn:\s*finish\]/gi, '').replace(/\[\[END\]\]/gi, '').trim();
                                             pt = pt.replaceAll('\u001b[33mⓘ Request Cancelled\u001b[0m', '*User Cancelled Response Generation*');
                                             pt = pt.replace(
-                                                /^<think_fluxflow>((?:```[\s\S]*?```|`[^`]*`|(?!<\/think_fluxflow>)[\s\S])*)<\/think_fluxflow>\s*/,
+                                                /^<thoughts>((?:```[\s\S]*?```|`[^`]*`|(?!<\/thoughts>)[\s\S])*)<\/thoughts>\s*/,
                                                 '<thoughts> $1 </thoughts>\n\n'
                                               );
                                             if (pt.endsWith('\n\n⠀')) {
@@ -2999,7 +3022,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         const next = contents[i + 1];
                         if (current.role === 'user' && next.role === 'user') {
                             const nextText = next.parts?.[0]?.text || '';
-                            if (nextText.trim().startsWith('[SYSTEM')) {
+                            if (nextText.trim().startsWith('<system') || nextText.trim().startsWith('[SYSTEM')) {
                                 contents.splice(i, 1);
                             }
                         }
@@ -3093,7 +3116,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             lastUserMsg.parts[0].text += `\n\n${ideErr}`;
                         }
                         if (IDEComments && lastUserMsg && lastUserMsg.role === 'user' && lastUserMsg.parts?.[0]?.text) {
-                            lastUserMsg.parts[0].text += `\n\n[Additional Comments]\n${IDECommentsJIT}`;
+                            lastUserMsg.parts[0].text += `\n\n<comments>\n${IDECommentsJIT}\n</comments>`;
                         }
                         yield { type: 'status', content: 'Working' };
                     }
@@ -3104,7 +3127,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         const needsThinkingWarning = thinkingLevel !== 'Fast' && (aiProvider === 'Mistral' || thinkingLevel !== 'xHigh');
                         const thinkingText = needsThinkingWarning ? '. **strictly maintain thinking policy. do not start a response without <think>...</think>**' : '';
                         // const jitInstruction = `\n[system] Action result received. Analyze output and proceed with your turn${thinkingText} [/system]`;
-                        const jitInstruction = `\n[system] Action result received. Analyze output and proceed with your turn [/system]`;
+                        const jitInstruction = `\n<system> Action result received. Analyze output and proceed with your turn </system>`;
                         if (lastUserMsg && lastUserMsg.role === 'user' && (lastUserMsg.parts?.[0]?.text?.startsWith('[ACTION RESULT]') || lastUserMsg.parts?.[0]?.text?.startsWith('[TOOL RESULT]'))) {
                             lastUserMsg.parts[0].text += jitInstruction;
                         }
@@ -3116,11 +3139,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         try {
                             const fileChanges = await AdvanceRevertManager.getLatestFileChanges(chatId);
                             if (fileChanges && (fileChanges.newFiles.length > 0 || fileChanges.modifiedFiles.length > 0 || fileChanges.deletedFiles.length > 0)) {
-                                let changesStr = '\n[system] File Changes:\n';
+                                let changesStr = '\n<system> File Changes:\n';
                                 for (const f of fileChanges.newFiles) changesStr += `* ${f} (created)\n`;
                                 for (const f of fileChanges.modifiedFiles) changesStr += `* ${f} (modified)\n`;
                                 for (const f of fileChanges.deletedFiles) changesStr += `* ${f} (deleted)\n`;
-                                changesStr += '[/system]';
+                                changesStr += '</system>';
                                 // Inject into transient contents for the imminent API call
                                 lastUserMsg.parts[0].text += changesStr;
                                 // Also persist into modifiedHistory so it survives across agentic loops
@@ -3146,7 +3169,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     const stepThreshold = Math.floor(MAX_LOOPS * 0.99);
                     const currentStep = loop + 1;
                     if (currentStep >= stepThreshold && lastUserMsg && lastUserMsg.parts?.[0]) {
-                        lastUserMsg.parts[0].text += `\n[system] WARNING, Turn Limit Impending: Step ${currentStep}/${MAX_LOOPS}. Wrap up quickly/prompt user to continue. [/system]`;
+                        lastUserMsg.parts[0].text += `\n<system> WARNING, Turn Limit Impending: Step ${currentStep}/${MAX_LOOPS}. Wrap up quickly/prompt user to continue. </system>`;
                     }
 
                     const logChat = process.env.LOG_CHAT === 'true' || process.env.LOG_CHAT === '1' || process.env.LOG_CHAT === true || false;
@@ -3164,7 +3187,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     }
 
                     // fs.writeFileSync(`contents_context.json`, `${JSON.stringify({ contents }, null, 2)}`);
-                    // fs.writeFileSync(`contents.txt`, `${isCacheHit ? "CACHED" : "NOT CACHED"}\nKey: ${sysInstructionCacheKey}\n\n${currentSystemInstruction}\n\n${firstUserMsg}`);
+                    // fs.writeFileSync(`contents.txt`, `${currentSystemInstruction}\n\n${firstUserMsg}`);
                     // break;
 
                     const abortPromise = new Promise((_, reject) => {
@@ -3547,7 +3570,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                     const updateThinkingState = (text) => {
                         if (!text) return;
-                        const tagRegex = /(?:<(\/?)think_fluxflow[^>]*>|\[(\/?)think_fluxflow\]|<\/?channel\|?>|<\|channel>thought)/gi;
+                        const tagRegex = /(?:<(\/?)thoughts[^>]*>|\[(\/?)thoughts\]|<\/?channel\|?>|<\|channel>thought)/gi;
                         let match;
                         while ((match = tagRegex.exec(text)) !== null) {
                             const full = match[0].toLowerCase();
@@ -3579,7 +3602,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 updateThinkingState(chunkToEmit);
                                 return;
                             }
-                            const tagRegex = /(?:<(\/?)think_fluxflow[^>]*>|\[(\/?)think_fluxflow\]|<\/?channel\|?>|<\|channel>thought)/gi;
+                            const tagRegex = /(?:<(\/?)thoughts[^>]*>|\[(\/?)thoughts\]|<\/?channel\|?>|<\|channel>thought)/gi;
                             let lastIndex = 0;
                             let match;
                             while ((match = tagRegex.exec(chunkToEmit)) !== null) {
@@ -3823,14 +3846,14 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 if (part.thought) {
                                     if (pText) {
                                         if (!inThinkingState) {
-                                            chunkText += '<think_fluxflow>';
+                                            chunkText += '<thoughts>';
                                             inThinkingState = true;
                                         }
                                         chunkText += pText;
                                     }
                                 } else if (pText) {
                                     if (inThinkingState) {
-                                        chunkText += '</think_fluxflow>';
+                                        chunkText += '</thoughts>';
                                         inThinkingState = false;
                                     }
                                     chunkText += pText;
@@ -3839,7 +3862,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         } else {
                             const t = chunk.text || '';
                             if (t && inThinkingState) {
-                                chunkText += '</think_fluxflow>';
+                                chunkText += '</thoughts>';
                                 inThinkingState = false;
                             }
                         }
@@ -3885,11 +3908,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                     const cleanText = dedupeBuffer.substring(overlapLen);
                                     if (cleanText) {
-                                        // [SEAMLESS PICKUP] Strip redundant <think_fluxflow> tags if model restarts them during dedupe
-                                        const hasOpenThink = /(?:<think_fluxflow>|\[think_fluxflow\])(?:(?!(?:<\/think_fluxflow>|\[\/think_fluxflow\]))[\s\S])*$/i.test(accumulatedContext);
+                                        // [SEAMLESS PICKUP] Strip redundant <thoughts> tags if model restarts them during dedupe
+                                        const hasOpenThink = /(?:<thoughts>|\[thoughts\])(?:(?!(?:<\/thoughts>|\[\/thoughts\]))[\s\S])*$/i.test(accumulatedContext);
                                         const dedupeClean = hasOpenThink
-                                            ? cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '')
-                                            : cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|\[\/think_fluxflow\])\s*/gi, '').replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '');
+                                            ? cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '')
+                                            : cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])[\s\S]*?(?:<\/thoughts>|\[\/thoughts\])\s*/gi, '').replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '');
                                         if (dedupeClean) {
                                             turnText += dedupeClean;
                                             if (aiProvider === 'Google') {
@@ -5617,13 +5640,13 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     if (inThinkingState) {
                         inThinkingState = false;
                         if (isDedupeActive) {
-                            dedupeBuffer += '</think_fluxflow>';
+                            dedupeBuffer += '</thoughts>';
                         } else {
-                            turnText += '</think_fluxflow>';
+                            turnText += '</thoughts>';
                             if (aiProvider === 'Google') {
-                                pendingGoogleText += '</think_fluxflow>';
+                                pendingGoogleText += '</thoughts>';
                             } else {
-                                yield { type: 'text', content: '</think_fluxflow>' };
+                                yield { type: 'text', content: '</thoughts>' };
                             }
                         }
                     }
@@ -5640,10 +5663,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         }
                         const cleanText = dedupeBuffer.substring(overlapLen);
                         if (cleanText) {
-                            const hasOpenThink = /(?:<think_fluxflow>|\[think_fluxflow\])(?:(?!(?:<\/think_fluxflow>|\[\/think_fluxflow\]))[\s\S])*$/i.test(accumulatedContext);
+                            const hasOpenThink = /(?:<thoughts>|\[thoughts\])(?:(?!(?:<\/thoughts>|\[\/thoughts\]))[\s\S])*$/i.test(accumulatedContext);
                             const dedupeClean = hasOpenThink
-                                ? cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '')
-                                : cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|\[\/think_fluxflow\])\s*/gi, '').replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '');
+                                ? cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '')
+                                : cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])[\s\S]*?(?:<\/thoughts>|\[\/thoughts\])\s*/gi, '').replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '');
                             if (dedupeClean) {
                                 turnText += dedupeClean;
                                 if (aiProvider === 'Google') {
@@ -5719,10 +5742,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         if (inThinkingState) {
                             inThinkingState = false;
                             if (isDedupeActive) {
-                                dedupeBuffer += '</think_fluxflow>';
+                                dedupeBuffer += '</thoughts>';
                             } else {
-                                turnText += '</think_fluxflow>';
-                                yield { type: 'text', content: '</think_fluxflow>' };
+                                turnText += '</thoughts>';
+                                yield { type: 'text', content: '</thoughts>' };
                             }
                         }
                         // Swallow/suppress SDK stream-end JSON chunk parsing bug
@@ -5734,9 +5757,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     if (inThinkingState) {
                         inThinkingState = false;
                         if (isDedupeActive) {
-                            dedupeBuffer += '</think_fluxflow>';
+                            dedupeBuffer += '</thoughts>';
                         } else {
-                            turnText += '</think_fluxflow>';
+                            turnText += '</thoughts>';
                         }
                     }
 
@@ -5752,10 +5775,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         }
                         const cleanText = dedupeBuffer.substring(overlapLen);
                         if (cleanText) {
-                            const hasOpenThink = /(?:<think_fluxflow>|\[think_fluxflow\])(?:(?!(?:<\/think_fluxflow>|\[\/think_fluxflow\]))[\s\S])*$/i.test(accumulatedContext);
+                            const hasOpenThink = /(?:<thoughts>|\[thoughts\])(?:(?!(?:<\/thoughts>|\[\/thoughts\]))[\s\S])*$/i.test(accumulatedContext);
                             const dedupeClean = hasOpenThink
-                                ? cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '')
-                                : cleanText.replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|\[\/think_fluxflow\])\s*/gi, '').replace(/^\s*(?:<think_fluxflow>|\[think_fluxflow\])\s*/gi, '');
+                                ? cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '')
+                                : cleanText.replace(/^\s*(?:<thoughts>|\[thoughts\])[\s\S]*?(?:<\/thoughts>|\[\/thoughts\])\s*/gi, '').replace(/^\s*(?:<thoughts>|\[thoughts\])\s*/gi, '');
                             if (dedupeClean) {
                                 turnText += dedupeClean;
                             }
@@ -5801,7 +5824,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             if (turnText.trim().length > 0) {
                                 modifiedHistory.push({ role: 'agent', text: turnText });
 
-                                const recoveryText = "[system]\n- seamless continuation: resume immediately. pick up from last words with zero gap/disruption\n- no repetition: do not repeat any text already written\n- no re-think: do not restart or open <think_fluxflow> if reasoning already started. continue the thinking and close thinking block </think_fluxflow> before chat output\n- mid-tool safety: if cutoff was mid-tool call, restart that tool call from start\n- stealth: do not mention/apologize for cutoff [/system]";
+                                const recoveryText = "<system>\n- seamless continuation: resume immediately. pick up from last words with zero gap/disruption\n- no repetition: do not repeat any text already written\n- no re-think: do not restart or open <thoughts> if reasoning already started. continue the thinking and close thinking block </thoughts> before chat output\n- mid-tool safety: if cutoff was mid-tool call, restart that tool call from start\n- stealth: do not mention/apologize for cutoff </system>";
 
                                 if (toolResults.length > 0) {
                                     // Merge recovery prompt into the last tool result to avoid consecutive user roles
@@ -5946,21 +5969,21 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                         // Clean up JIT question injection markers
                         msg.text = msg.text
-                            .replaceAll(`\n\n[system] user question. resolve this specific query within '[ANSWER] ... [/ANSWER]' concisely, naturally [/system]\n`, '')
-                            .replaceAll(`[system] user question. resolve this specific query within '[ANSWER] ... [/ANSWER]' concisely, naturally\n**strictly follow thinking policy as high priority. do not start a response without <think_fluxflow>...</think_fluxflow>** [/system]\n`, '')
-                            .replaceAll(`[system] **strictly follow thinking policy as high priority. do not start a response without <think_fluxflow>...</think_fluxflow>** [/system]\n`, '')
+                            .replaceAll(`\n\n<system> user question. resolve this specific query within '<answer> ... </answer>' concisely, naturally </system>\n`, '')
+                            .replaceAll(`<system> user question. resolve this specific query within '<answer> ... </answer>' concisely, naturally\n**strictly follow thinking policy as high priority. do not start a response without <thoughts>...</thoughts>** </system>\n`, '')
+                            .replaceAll(`<system> **strictly follow thinking policy as high priority. do not start a response without <thoughts>...</thoughts>** </system>\n`, '')
                             .replaceAll(
-                                /\n\[system\] WARNING, Turn Limit Impending: Step \d+\/\d+\. Wrap up quickly\/prompt user to continue & use \[\[END\]\] quickly\. \[\/system\]/g,
+                                /\n<system> WARNING, Turn Limit Impending: Step \d+\/\d+\. Wrap up quickly\/prompt user to continue & use \[\[END\]\] quickly\. <\/system>/g,
                                 ''
                             );
 
                         // Clean up JIT file changes injection markers
-                        msg.text = msg.text.replaceAll(/\n\[system\] File Changes:\n(?:\* .+ \(created|modified|deleted\)\n)*\[\/system\]/g, '');
+                        msg.text = msg.text.replaceAll(/\n<system> File Changes:\n(?:\* .+ \(created|modified|deleted\)\n)*<\/system>/g, '');
 
                         const isGemmaOrMistral = aiProvider === 'Mistral' || (aiProvider === 'Google' && modelName?.toLowerCase().startsWith('gemma'));
                         if (isGemmaOrMistral && (msg.text.startsWith('[ACTION RESULT]') || msg.text.startsWith('[TOOL RESULT]'))) {
-                            const jitInstructionFast = `\n[system] Action result received. Analyze output and proceed with your turn [/system]`;
-                            const jitInstructionThinking = `\n[system] Action result received. Analyze output and proceed with your turn. **strictly follow thinking policy. do not start a response without <think_fluxflow>...</think_fluxflow>** [/system]`;
+                            const jitInstructionFast = `\n<system> Action result received. Analyze output and proceed with your turn </system>`;
+                            const jitInstructionThinking = `\n<system> Action result received. Analyze output and proceed with your turn. **strictly follow thinking policy. do not start a response without <thoughts>...</thoughts>** </system>`;
                             msg.text = msg.text.replaceAll(jitInstructionThinking, '').replaceAll(jitInstructionFast, '').trim();
                         }
                     }
@@ -6010,7 +6033,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     if (unexecutedToolsCount > 0) {
                         const remainingUnclosedText = unclosedSegments.join('\n');
                         const diag = diagnoseUnexecutedTools(remainingUnclosedText);
-                        combinedText += `\n\n[system] Only ${toolResults.length} out of ${attemptedToolsCount} attempted tool calls were executed.\n${diag ? `Parsing Issues Detected:\n${diag}\n` : ''}Verify proper structure compliance [action:ActionName(arg="value")] & try failed calls again [/system]`;
+                        combinedText += `\n\n<system> Only ${toolResults.length} out of ${attemptedToolsCount} attempted tool calls were executed.\n${diag ? `Parsing Issues Detected:\n${diag}\n` : ''}Verify proper structure compliance [action:ActionName(arg="value")] & try failed calls again </system>`;
                         for (let i = 0; i < unexecutedToolsCount; i++) await incrementUsage('toolFailure');
                     }
                     const binaryPart = toolResults.find(tr => tr.binaryPart)?.binaryPart || null;
@@ -6018,7 +6041,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 }
             } else {
                 if (!TERMINATION_SIGNAL) {
-                    const toolActionableText = turnText.replace(/(?:<think_fluxflow>|\[think_fluxflow\])[\s\S]*?(?:<\/think_fluxflow>|\[\/think_fluxflow\]|$)/i, '');
+                    const toolActionableText = turnText.replace(/(?:<thoughts>|\[thoughts\])[\s\S]*?(?:<\/thoughts>|\[\/thoughts\]|$)/i, '');
                     const executedTools = detectToolCalls(toolActionableText);
                     const maskedToolText = maskExecutedTools(toolActionableText, executedTools);
                     const scanText = maskCodeSpans(maskedToolText);
@@ -6026,14 +6049,14 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     if (wasToolCalledInLastLoop || (detectedAnyToolCalls && attemptedToolsCount > 0) || attemptedToolsCount > 0) {
                         const diag = diagnoseUnexecutedTools(toolActionableText);
                         const errorMsg = diag
-                            ? `[system] Failed to execute ${attemptedToolsCount > 0 ? attemptedToolsCount : 1} action call${attemptedToolsCount > 1 ? 's' : ''} due to syntax/structure issues:\n${diag} [/system]`
-                            : `[system] Failed to execute ${attemptedToolsCount > 0 ? attemptedToolsCount : 1} action${attemptedToolsCount > 1 ? 's' : ''}. Verify proper structure compliance [action:ActionName(arg="value")] & try again [/system]`;
+                            ? `<system> Failed to execute ${attemptedToolsCount > 0 ? attemptedToolsCount : 1} action call${attemptedToolsCount > 1 ? 's' : ''} due to syntax/structure issues:\n${diag} </system>`
+                            : `<system> Failed to execute ${attemptedToolsCount > 0 ? attemptedToolsCount : 1} action${attemptedToolsCount > 1 ? 's' : ''}. Verify proper structure compliance [action:ActionName(arg="value")] & try again </system>`;
                         modifiedHistory.push({ role: 'user', text: errorMsg });
                         await incrementUsage('toolFailure');
                         yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Model produced malformed tool call`)}\n` };
                     } else {
                         yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Loop Detected`)}\n` };
-                        modifiedHistory.push({ role: 'user', text: `[system] ${isStutteringLoop && !isThinkingLoop ? `Stuttering Detected by Internal System. Re-calibrate your response & proceed.` : `${isThinkingLoop ? ' Over Thinking' : ' Loop'} Detected by Internal System${isThinkingLoop ? ' for current Effort Level' : ''}. ${isThinkingLoop ? 'If you have planned the task, prioritize execution/output' : 'If you have finished your task provide a simple summary and end'}`} [/system]` });
+                        modifiedHistory.push({ role: 'user', text: `<system> ${isStutteringLoop && !isThinkingLoop ? `Stuttering Detected by Internal System. Re-calibrate your response & proceed.` : `${isThinkingLoop ? ' Over Thinking' : ' Loop'} Detected by Internal System${isThinkingLoop ? ' for current Effort Level' : ''}. ${isThinkingLoop ? 'If you have planned the task, prioritize execution/output' : 'If you have finished your task provide a simple summary and end'}`} </system>` });
                     }
                     isThinkingLoop = false;
                     isStutteringLoop = false;

@@ -1830,7 +1830,7 @@ export default function App({ args = [] }) {
         const lastMsg = messages[messages.length - 1];
         if (lastMsg && (lastMsg.role === 'agent' || lastMsg.role === 'assistant')) {
             const text = lastMsg.text || '';
-            const match = text.match(/\[ANSWER\]([\s\S]*?)(?:\[\/ANSWER\]|$)/i);
+            const match = text.match(/<answer>([\s\S]*?)(?:<\/answer>|$)/i);
             if (match) {
                 const content = match[1].trim();
                 if (content && content !== btwResponseRef.current) {
@@ -3061,6 +3061,17 @@ export default function App({ args = [] }) {
         { cmd: '/quit', desc: 'Exit and shutdown Flux' },
         { cmd: '/new', desc: 'Start a new chat (alias: /clear)' },
         {
+            cmd: '/key',
+            desc: 'Manage API keys',
+            subs: [
+                { cmd: 'list', desc: 'List saved keys' },
+                { cmd: 'add', desc: 'Add a key' },
+                { cmd: 'remove', desc: 'Remove a key' },
+                { cmd: 'use', desc: 'Select active key' },
+                { cmd: 'clean', desc: 'Remove gaps between slots' }
+            ]
+        },
+        {
             cmd: '/kill',
             desc: 'Kill a process by PID',
             subs: processList.map(p => {
@@ -3144,17 +3155,6 @@ export default function App({ args = [] }) {
         },
         { cmd: '/settings', desc: 'Configure system prefs' },
         { cmd: '/theme', desc: 'Customize UI color theme' },
-        {
-            cmd: '/key',
-            desc: 'Manage API keys',
-            subs: [
-                { cmd: 'list', desc: 'List saved keys' },
-                { cmd: 'add', desc: 'Add a key' },
-                { cmd: 'remove', desc: 'Remove a key' },
-                { cmd: 'use', desc: 'Select active key' },
-                { cmd: 'clean', desc: 'Remove gaps between slots' }
-            ]
-        },
         { cmd: '/files', desc: 'List loaded instruction and skill files' },
         {
             cmd: '/memory', desc: 'Manage agent memory', subs: [
@@ -4994,7 +4994,7 @@ export default function App({ args = [] }) {
                                 const summaryIndex = text.indexOf('**CONTEXT SUMMARY OF PREVIOUS TURNS');
                                 if (summaryIndex !== -1) {
                                     const prefix = text.substring(0, summaryIndex);
-                                    const metadataIndex = prefix.lastIndexOf('[SYSTEM METADATA]');
+                                    const metadataIndex = prefix.lastIndexOf('<metadata>');
                                     if (metadataIndex !== -1) {
                                         text = text.substring(metadataIndex).trim();
                                     } else {
@@ -5002,8 +5002,8 @@ export default function App({ args = [] }) {
                                     }
                                 }
                             } else {
-                                const userIndex = text.lastIndexOf('[USER]');
-                                const userPromptIndex = text.lastIndexOf('[USER PROMPT]');
+                                const userIndex = text.lastIndexOf('<user>');
+                                const userPromptIndex = text.lastIndexOf('<user>');
                                 if (userIndex !== -1) {
                                     text = text.substring(userIndex + 6).trim();
                                 } else if (userPromptIndex !== -1) {
@@ -5522,7 +5522,7 @@ export default function App({ args = [] }) {
                                         setCompletedIndex(prev.length + 1);
                                         const isBtw = hintText.startsWith('/btw');
                                         const cleanText = isBtw ? hintText.replace(/^\/btw\s*/, '') : hintText;
-                                        const prefix = isBtw ? '[QUESTION]' : '[STEERING HINT]';
+                                        const prefix = isBtw ? '<question>' : '[STEERING HINT]';
                                         return [...prev, {
                                             id: 'hint-' + Date.now(),
                                             role: 'user',
@@ -5923,7 +5923,7 @@ export default function App({ args = [] }) {
                         }
 
                         // 1. Detect transition to THINK mode (Strictly at the START of response for this turn)
-                        const RE_STREAM_THINK_OPEN = /^\s*(?:<think_fluxflow[^>]*>|<\|channel>thought|\[think_fluxflow\])/i;
+                        const RE_STREAM_THINK_OPEN = /^\s*(?:<thoughts[^>]*>|<\|channel>thought|\[thoughts\])/i;
 
                         const isInsideBacktick = (str, idx, matchLen = 1) => {
                             const prevChar = idx > 0 ? str[idx - 1] : '';
@@ -5932,7 +5932,7 @@ export default function App({ args = [] }) {
                         };
 
                         const findGenuineThinkClose = (str) => {
-                            const regex = /(?:<\/think_fluxflow>|<channel\|>|\[\/think_fluxflow\])/gi;
+                            const regex = /(?:<\/thoughts>|<channel\|>|\[\/thoughts\])/gi;
                             let match;
                             while ((match = regex.exec(str)) !== null) {
                                 if (isInsideBacktick(str, match.index, match[0].length)) continue;

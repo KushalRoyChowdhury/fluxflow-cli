@@ -920,7 +920,7 @@ export const CodeRenderer = React.memo(({ text, columns = 80, theme = 'Dark' }) 
         const contentPart = mainParts[1] || '';
 
         // Split content from footer
-        const footerMarker = '[SYSTEM] Check the content preview for verification [/SYSTEM]';
+        const footerMarker = '<system> Check the content preview for verification </system>';
         const contentAndFooter = contentPart.split(footerMarker);
         let content = (contentAndFooter[0]?.trim() || '').replaceAll('\t', '    ');
         content = content.replace(/\n\s*\[Note:\s*'~'\s*resolved\s*to\s*user\s*home\s*directory[\s\S]*?\]\s*$/, '').trimEnd();
@@ -1111,8 +1111,8 @@ export const MessageItem = React.memo(({ msg, showFullThinking, columns = 80, ai
         );
     }
 
-    if (msg.isSteeringHint || (msg.role === 'user' && (msg.text?.startsWith('[STEERING HINT]') || msg.text?.startsWith('[QUESTION]')))) {
-        const rawContent = msg.hintContent || (msg.text || '').replace(/^\[(?:STEERING HINT|QUESTION)\]\s*/i, '').trim();
+    if (msg.isSteeringHint || (msg.role === 'user' && (msg.text?.startsWith('[STEERING HINT]') || msg.text?.startsWith('<question>')))) {
+        const rawContent = msg.hintContent || (msg.text || '').replace(/^(?:\[STEERING HINT\]|<question>)\s*/i, '').trim();
 
         return (
             <Box flexDirection="column" width={columns - 1} marginBottom={0} marginTop={0}>

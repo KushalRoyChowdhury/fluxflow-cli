@@ -905,7 +905,7 @@ export const parseMessageToBlocks = (msg, columns) => {
 
         const mainParts = text.split('- Content Preview:');
         const contentPart = mainParts[1] || '';
-        const footerMarker = '[SYSTEM] Check the content preview for verification [/SYSTEM]';
+        const footerMarker = '<system> Check the content preview for verification </system>';
         let content = contentPart.split(footerMarker)[0]?.trim() || '';
         content = content.replace(/\n\s*\[Note:\s*'~'\s*resolved\s*to\s*user\s*home\s*directory[\s\S]*?\]\s*$/, '').trimEnd();
 
@@ -1282,7 +1282,7 @@ export const isInsideBacktick = (str, idx) => {
     }
     return false;
 };
-const REGEX_CLEAN_SIGNALS = /\[SYSTEM\][\s\S]*?\[\/SYSTEM\]|\[ANSWER\][\s\S]*?(?:\[\/ANSWER\]|$)|\[(?:TOOL|ACTION) RESULTS?\]:?\s*|\[\s*turn\s*:\s*(continue|finish)\s*\]|\[\[END\]\]|\[\s*turn\s*:?.*?$|\n\s*turn\s*:?.*?$|\[\s*(?:turn|ANSWER|TOOL|ACTION).*?$|\n\nResponded on .*|\n\n\[Prompted on: .*\]|@\[TerminalName:.*?, ProcessId:.*?\]/gm;
+const REGEX_CLEAN_SIGNALS = /<system>[\s\S]*?<\/system>|<answer>[\s\S]*?(?:<\/answer>|$)|\[(?:TOOL|ACTION) RESULTS?\]:?\s*|\[\s*turn\s*:\s*(continue|finish)\s*\]|\[\[END\]\]|\[\s*turn\s*:?.*?$|\n\s*turn\s*:?.*?$|\[\s*(?:turn|TOOL|ACTION).*?$|\n\nResponded on .*|\n\n\[Prompted on: .*\]|@\[TerminalName:.*?, ProcessId:.*?\]/gm;
 const REGEX_ARROWS_ALL = /(\$?\\?\/?\\rightarrow\$?|\$\\rightarrow\$)|(\$?\\?\/?\\leftarrow\$?|\$\\leftarrow\$)|(\$?\\?\/?\\uparrow\$?|\$\\uparrow\$)|(\$?\\?\/?\\downarrow\$?|\$\\downarrow\$)|(\$?\\?\/?\\leftrightarrow\$?|\$\\leftrightarrow\$)/gi;
 const REGEX_TOOLS = /\b(write_file|update_file|read_folder|view_file|exec_command|web_search|web_scrape|search_keyword|write_pdf|write_docx|generate_image)\b/gi;
 
@@ -1296,13 +1296,13 @@ export const cleanSignals = (text, role = 'agent') => {
     const isAgentRole = role === false || role === 'agent';
 
     let normalizedText = text
-        .replace(/<\|channel>thought/gi, '<think_fluxflow>')
-        .replace(/<channel\|>/gi, '</think_fluxflow>');
+        .replace(/<\|channel>thought/gi, '<thoughts>')
+        .replace(/<channel\|>/gi, '</thoughts>');
 
     if (isThinkRole) {
         return normalizedText
-            .replace(/^<think_fluxflow>/gi, '')
-            .replace(/<\/think_fluxflow>$/gi, '')
+            .replace(/^<thoughts>/gi, '')
+            .replace(/<\/thoughts>$/gi, '')
             .replace(/^\r?\n+/, '')
             .replace(/\r?\n+$/, '');
     }
@@ -1313,8 +1313,8 @@ export const cleanSignals = (text, role = 'agent') => {
     if (normalizedText.trimStart().startsWith('ERROR: [INTERNAL CRITICAL] ')) return '';
 
     if (isAgentRole) {
-        // Strip only the <think_fluxflow> and </think_fluxflow> tags from agent responses if not wrapped in code backticks
-        result = result.replace(/<\/?think_fluxflow>/gi, (match, offset, str) =>
+        // Strip only the <thoughts> and </thoughts> tags from agent responses if not wrapped in code backticks
+        result = result.replace(/<\/?thoughts>/gi, (match, offset, str) =>
             isInsideBacktick(str, offset) ? match : '');
 
         result = result.replace(REGEX_INITIAL_TOOL, (match, _nl, offset, str) =>
