@@ -124,7 +124,7 @@ export default function StableModels() {
                 <li><code className="font-mono">--remove (alias -rm)</code> — drop a model from the provider list</li>
                 <li><code className="font-mono">--rename (aliases -rn, -mv)</code> — rename an existing model ID</li>
                 <li><code className="font-mono">--raw (alias -r)</code> — with <code className="font-mono">--price</code>, print a bare copy-friendly one-liner instead of the formatted table</li>
-                <li><code className="font-mono">--price (alias -p)</code> — set per-million token pricing</li>
+                <li><code className="font-mono">--price (alias -p)</code> — set per-million token pricing; pass <code className="font-mono">0</code> or <code className="font-mono">reset</code> to clear it</li>
             </ul>
             <pre className="bg-slate-900 text-slate-200 rounded-lg p-4 text-sm overflow-x-auto"><code>{`/model foo -sv            # same as: /model foo -s -v
 /model foo -vs            # same as: /model foo -v -s
