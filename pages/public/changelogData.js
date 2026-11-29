@@ -1,6 +1,15 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
+    "5.16.0": {
+        "note": "NOVEMBER 29",
+        "added": [
+            "Added baseUrl targeting support in FLUXFLOW.md",
+            "Added new & simplictic-advance XML syntax support in FLUXFLOW.md. Old syntax is still compatible but won't be updated for future improvements."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "5.15.0": {
         "note": "NOVEMBER 29",
         "added": [],
