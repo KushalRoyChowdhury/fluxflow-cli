@@ -3058,143 +3058,44 @@ export default function App({ args = [] }) {
     }, [isInitializing]);
 
     const COMMANDS = [
-        { cmd: '/quit', desc: 'Exit and shutdown fluxflow' },
-        { cmd: '/new', desc: 'Start a new chat (alias: /clear)' },
-        {
-            cmd: '/key',
-            desc: 'Manage API keys',
-            subs: [
-                { cmd: 'list', desc: 'List saved keys' },
-                { cmd: 'add', desc: 'Add a key' },
-                { cmd: 'remove', desc: 'Remove a key' },
-                { cmd: 'use', desc: 'Select active key' },
-                { cmd: 'clean', desc: 'Remove gaps between slots' }
-            ]
-        },
-        {
-            cmd: '/kill',
-            desc: 'Kill a process by PID',
-            subs: processList.map(p => {
-                let rightSide;
-                if (p.isRoot) {
-                    rightSide = 'FluxFlow';
-                } else if (p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140'))) {
-                    rightSide = 'Internal';
-                } else {
-                    rightSide = p.url || p.name;
-                }
-                return {
-                    cmd: String(p.pid),
-                    display: `PID: ${p.pid}`,
-                    rightDesc: rightSide,
-                    desc: rightSide
-                };
-            })
-        },
-        { cmd: '/help', desc: 'Show all available commands' },
-        ...(parsedArgs.playground ? [{ cmd: '/move', desc: 'Move playground directory to original CWD/playground-export' }] : []),
-        { cmd: '/resume', desc: 'Load previous session' },
-
-        { cmd: '/truncate', desc: 'Truncate tool results in chat history' },
-        { cmd: '/revert', desc: 'Revert codebase back to a checkpoint' },
+        { cmd: '/new', desc: 'Start a new chat (alias: /clear)', keyword: 'clean wipe reset fresh empty' },
+        { cmd: '/quit', desc: 'Exit and shutdown', keyword: 'close stop off end terminate leave bye' },
+        { cmd: '/thinking', desc: 'Set AI reasoning depth', keyword: 'effort level budget cot chain', subs: [{ cmd: 'Low', display: getMappedThinkingLevel(aiProvider, activeModel, 'Low') !== null ? `Low (${getMappedThinkingLevel(aiProvider, activeModel, 'Low')})` : 'Low', desc: 'Quick Reasoning' }, { cmd: 'Medium', display: getMappedThinkingLevel(aiProvider, activeModel, 'Medium') !== null ? `Medium (${getMappedThinkingLevel(aiProvider, activeModel, 'Medium')})` : 'Medium', desc: 'Balanced Reasoning' }, { cmd: 'High', display: getMappedThinkingLevel(aiProvider, activeModel, 'High') !== null ? `High (${getMappedThinkingLevel(aiProvider, activeModel, 'High')})` : 'High', desc: 'Deep Reasoning' }, { cmd: 'custom', display: getMappedThinkingLevel(aiProvider, activeModel, 'xHigh') !== null ? `Custom (${getMappedThinkingLevel(aiProvider, activeModel, 'xHigh')})` : 'Custom', desc: 'Custom Reasoning Value' }] },
+        { cmd: '/model', desc: 'Select Agent Model', keyword: 'llm brain engine provider switch change choose', subs: (mode === 'ICU' || mode.toLowerCase() === 'fluxcu' ? getModels(aiProvider, apiTier, systemSettings?.customOpenAIBaseUrl).filter(m => isModelMultimodal(m.cmd || m)) : getModels(aiProvider, apiTier, systemSettings?.customOpenAIBaseUrl)) },
+        { cmd: '/key', desc: 'Manage API keys', keyword: 'token secret auth credential provider endpoint slot', subs: [{ cmd: 'list', desc: 'List saved keys' }, { cmd: 'add', desc: 'Add a key' }, { cmd: 'remove', desc: 'Remove a key' }, { cmd: 'use', desc: 'Select active key' }, { cmd: 'clean', desc: 'Remove gaps between slots' }] },
+        { cmd: '/budget', desc: 'Set or View budget limits', keyword: 'cost spend token quota cap daily monthly reset alert', subs: [{ cmd: 'view', desc: 'View current usage budget bars' }, { cmd: 'web', desc: 'Open graphical usage and budget dashboard in browser' }, { cmd: 'set', desc: 'Configure budgets (Daily/Monthly limits)' }, { cmd: 'reset', desc: 'Reset budgets to default limits' }] },
+        { cmd: '/provider', desc: 'Select AI Provider', keyword: 'endpoint backend host api service switch change choose gemini deepseek nvidia ollama mistral inferx sensenovaai token harbor apinex coarena numes infron xkiro 9router experimental labs aihubmix openrouter' },
+        { cmd: '/stats', desc: 'Show session usage', keyword: 'cost spend metrics summary analytics count input output cache rate daily monthly' },
+        { cmd: '/usage', desc: 'Open graphical token usage & analytics dashboard in browser', keyword: 'gui web ui chart graph history log ttft latency cost spend breakdown' },
+        { cmd: '/resume', desc: 'Load previous session', keyword: 'restore continue history chat open switch list old saved' },
+        { cmd: '/truncate', desc: 'Truncate tool results in chat history', keyword: 'prune trim shrink compact compress context token memory output clear clean' },
+        { cmd: '/settings', desc: 'Configure system preferences', keyword: 'config option setup toggle parameter env default customize' },
+        { cmd: '/skill', desc: 'Generate new skills with natural language', keyword: 'create edit build workflow prompt automation capability global project', subs: [{ cmd: 'create', desc: '/skill --(project|global) "describe"' }, { cmd: 'edit', desc: '/skill --skill-name "describe"' }] },
+        { cmd: '/revert', desc: 'Revert codebase back to a checkpoint', keyword: 'undo rollback restore snapshot recovery git reset discard' },
+        { cmd: '/theme', desc: 'Customize UI color theme', keyword: 'dark light palette appearance github transparent style skin' },
+        { cmd: '/chats', desc: 'List all chat sessions', keyword: 'history saved past browse' },
+        { cmd: '/export', desc: 'Export current chat or error logs', keyword: 'save dump download markdown json transcript debug crash file', subs: [{ cmd: 'chat', desc: 'Export current active chat' }, { cmd: 'logs', desc: 'Export error logs' }] },
+        { cmd: '/save', desc: 'Force save current chat', keyword: 'persist flush write store checkpoint backup disk sync session' },
+        { cmd: '/btw', desc: 'Ask a question without intefering with ongoing tasks', keyword: 'aside side quick ephemeral parallel background query interrupt' },
+        { cmd: '/files', desc: 'List loaded instruction and skill files', keyword: 'context prompt markdown md fluxflow rules docs active' },
+        { cmd: '/target', desc: 'Show current provider and model', keyword: 'active status info endpoint llm config check inspect' },
+        { cmd: '/kill', desc: 'Kill a process by PID', keyword: 'stop terminate end abort background task tree id', subs: processList.map(p => { let rightSide; if (p.isRoot) { rightSide = 'FluxFlow'; } else if (p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140'))) { rightSide = 'Internal'; } else { rightSide = p.url || p.name; } return { cmd: String(p.pid), display: `PID: ${p.pid}`, rightDesc: rightSide, desc: rightSide }; }) },
+        { cmd: '/display', desc: 'Select Active Display (Computer Use)', keyword: 'monitor screen primary secondary multi gui resolution switch', subs: [{ cmd: 'primary', desc: 'Primary Display (Display 1)' }, { cmd: 'secondary', desc: 'Secondary Display (Display 2)' }] },
+        { cmd: '/update', desc: 'Check/Install updates', keyword: 'upgrade version latest npm release cli patch changelog', subs: [{ cmd: 'latest', desc: 'Install latest release' }, { cmd: 'check', desc: 'Check for new version' }] },
+        { cmd: '/changelog', desc: 'View latest updates', keyword: 'release notes history version patch feature fix new whats' },
+        { cmd: '/docs', desc: 'View Documentation', keyword: 'guide manual help reference website online browser tutorial faq' },
+        { cmd: '/fluxflow', desc: 'View AppData folders', keyword: 'directory path config storage local cache logs explorer open', subs: [{ cmd: 'global', desc: 'Opens the Global FluxFlow Directory in File Explorer' }, { cmd: 'saves', desc: 'Opens FluxFlow AppData Directory in File Explorer' }] },
+        { cmd: '/wildcard-tooling', desc: 'Use if the model lacks Tooling Capability', keyword: 'fallback function call dsl parser xml legacy unsupported mode' },
+        { cmd: '/about', desc: 'Project info & credits', keyword: 'version author license github repo developer kushal cli details' },
+        { cmd: '/mode', desc: 'Switch execution mode', keyword: 'flux flow cu fluxcu agent computer use automation toggle', subs: [{ cmd: 'flux', display: 'workspace', desc: 'Workspace, files & terminal tools' }, { cmd: 'flow', display: 'studio', desc: 'Creative studio, documents, PDF & conversation' }, { cmd: 'icu', display: 'computer use', desc: 'Interactive desktop & OS automation' }, { cmd: 'fluxcu', display: 'omni', desc: 'Autonomous tools & desktop execution' }] },
         { cmd: '/gemini', desc: 'Get a happy message from Gemini CLI' },
         { cmd: '/meow', desc: 'Cat nonsense, delivered straight to the terminal' },
+        ...(parsedArgs.playground ? [{ cmd: '/move', desc: 'Move playground directory to original CWD/playground-export' }] : []),
         ...(process.env.HALLOWEEN_EEGG === 'true' || process.env.HALLOWEEN_EEGG === true ? [{ cmd: '/trick-or-treat', desc: 'Halloween surprise: Trick or Treat!' }] : []),
         ...(process.env.FROSTBYTE_EEGG === 'true' || process.env.FROSTBYTE_EEGG === true ? [{ cmd: '/snowball', desc: 'Frostbyte surprise: Throw a snowball!' }] : []),
-        { cmd: '/save', desc: 'Force save current chat' },
-        {
-            cmd: '/export',
-            desc: 'Export current chat or error logs',
-            subs: [
-                { cmd: 'chat', desc: 'Export current active chat' },
-                { cmd: 'logs', desc: 'Export error logs' }
-            ]
-        },
-        { cmd: '/chats', desc: 'List all chat sessions' },
-        { cmd: '/btw', desc: 'Ask a question without intefering with ongoing tasks' },
-        {
-            cmd: '/thinking', desc: 'Set AI reasoning depth', subs: [
-                { cmd: 'Low', display: getMappedThinkingLevel(aiProvider, activeModel, 'Low') !== null ? `Low (${getMappedThinkingLevel(aiProvider, activeModel, 'Low')})` : 'Low', desc: 'Quick Reasoning' },
-                { cmd: 'Medium', display: getMappedThinkingLevel(aiProvider, activeModel, 'Medium') !== null ? `Medium (${getMappedThinkingLevel(aiProvider, activeModel, 'Medium')})` : 'Medium', desc: 'Balanced Reasoning' },
-                { cmd: 'High', display: getMappedThinkingLevel(aiProvider, activeModel, 'High') !== null ? `High (${getMappedThinkingLevel(aiProvider, activeModel, 'High')})` : 'High', desc: 'Deep Reasoning' },
-                { cmd: 'custom', display: getMappedThinkingLevel(aiProvider, activeModel, 'xHigh') !== null ? `Custom (${getMappedThinkingLevel(aiProvider, activeModel, 'xHigh')})` : 'Custom', desc: 'Custom Reasoning Value' }
-            ]
-        },
-        {
-            cmd: '/model',
-            desc: 'Select Agent Model',
-            subs: (mode === 'ICU' || mode.toLowerCase() === 'fluxcu'
-                ? getModels(aiProvider, apiTier, systemSettings?.customOpenAIBaseUrl).filter(m => isModelMultimodal(m.cmd || m))
-                : getModels(aiProvider, apiTier, systemSettings?.customOpenAIBaseUrl))
-        },
-        {
-            cmd: '/wildcard-tooling',
-            desc: 'Use if the model lacks Tooling Capability'
-        },
-        // {
-        //     cmd: '/wildercard-tooling', // Removed
-        //     desc: 'Extended version of /wildcard-tooling'
-        // },
-        {
-            cmd: '/provider',
-            desc: 'Select AI Provider'
-        },
-        {
-            cmd: '/mode', desc: 'Switch execution mode', subs: [
-                { cmd: 'flux', display: 'workspace', desc: 'Workspace, files & terminal tools' },
-                { cmd: 'flow', display: 'studio', desc: 'Creative studio, documents, PDF & conversation' },
-                { cmd: 'icu', display: 'computer use', desc: 'Interactive desktop & OS automation' },
-                { cmd: 'fluxcu', display: 'omni', desc: 'Autonomous tools & desktop execution' }
-            ]
-        },
-        {
-            cmd: '/display', desc: 'Select Active Display (Computer Use)', subs: [
-                { cmd: 'primary', desc: 'Primary Display (Display 1)' },
-                { cmd: 'secondary', desc: 'Secondary Display (Display 2)' }
-            ]
-        },
-        { cmd: '/settings', desc: 'Configure system prefs' },
-        { cmd: '/theme', desc: 'Customize UI color theme' },
-        { cmd: '/files', desc: 'List loaded instruction and skill files' },
-        {
-            cmd: '/memory', desc: 'Manage agent memory', subs: [
-                { cmd: 'view', desc: 'View and manage agent persistent memory' },
-                { cmd: 'migrate', desc: 'Migrate persistent memories to AGENTS.md' }
-            ]
-        },
-        { cmd: '/stats', desc: 'Show session usage' },
-        { cmd: '/usage', desc: 'Open graphical token usage & analytics dashboard in browser' },
-        { cmd: '/target', desc: 'Show current provider and model' },
-        { cmd: '/reset', desc: 'Wipe all project data' },
-        { cmd: '/about', desc: 'Project info & credits' },
-        { cmd: '/changelog', desc: 'View latest updates' },
-        { cmd: '/docs', desc: 'View Documentation' },
-        {
-            cmd: '/fluxflow', desc: 'Project management', subs: [
-                { cmd: 'global', desc: 'Opens the Global FluxFlow Directory in File Explorer' },
-                { cmd: 'saves', desc: 'Opens FluxFlow AppData Directory in File Explorer' }
-            ]
-        },
-        {
-            cmd: '/budget', desc: 'Set or View budget limits', subs: [
-                { cmd: 'view', desc: 'View current usage budget bars' },
-                { cmd: 'web', desc: 'Open graphical usage and budget dashboard in browser' },
-                { cmd: 'set', desc: 'Configure budgets (Daily/Monthly limits)' },
-                { cmd: 'reset', desc: 'Reset budgets to default limits' }
-            ]
-        },
-        {
-            cmd: '/update', desc: 'Check/Install updates', subs: [
-                { cmd: 'latest', desc: 'Install latest release' },
-                { cmd: 'check', desc: 'Check for new version' },
-            ]
-        },
-        {
-            cmd: '/skill', desc: 'Generate new skills with natural language', subs: [
-                { cmd: 'create', desc: '/skill --(project|global) "describe"' },
-                { cmd: 'edit', desc: '/skill --skill-name "describe"' },
-            ]
-        }
+        { cmd: '/memory', desc: 'Manage agent memory', keyword: 'recall remember context facts notes persistent save clear migrate', subs: [{ cmd: 'view', desc: 'View and manage agent persistent memory' }, { cmd: 'migrate', desc: 'Migrate persistent memories to AGENTS.md' }] },
+        { cmd: '/reset', desc: 'Wipe all fluxflow data', keyword: 'clear purge delete erase factory clean appdata uninstall fresh' },
+        { cmd: '/help', desc: 'Show all available commands', keyword: 'list guide usage slash menu reference info options manual' },
     ];
 
     const handleSubmit = async (value, isProgrammatic = false) => {
@@ -6213,13 +6114,15 @@ export default function App({ args = [] }) {
                 const cmd = cleanValue(item?.cmd);
                 const display = cleanValue(item?.display);
                 const desc = cleanValue(item?.desc);
+                const keyword = cleanValue(item?.keyword);
 
                 if (cmd.startsWith(q)) return 0;
                 if (cmd.includes(q)) return 1;
                 if (display.startsWith(q)) return 2;
                 if (display.includes(q)) return 3;
                 if (desc.startsWith(q)) return 4;
-                if (desc.includes(q)) return 5;
+                if (keyword.split(/\s+/).filter(Boolean).some(word => cleanValue(word).startsWith(q))) return 5;
+                if (desc.includes(q)) return 6;
                 return null;
             };
 
