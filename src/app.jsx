@@ -3059,7 +3059,7 @@ export default function App({ args = [] }) {
 
     const COMMANDS = [
         { cmd: '/quit', desc: 'Exit and shutdown Flux' },
-        { cmd: '/new', desc: 'Start a new chat (alias: /clear)' },
+        { cmd: '/new', display: '/new (clear)', desc: 'Start a new chat (alias: /clear)' },
         {
             cmd: '/key',
             desc: 'Manage API keys',
