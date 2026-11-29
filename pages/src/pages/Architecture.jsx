@@ -77,24 +77,28 @@ export default function Architecture() {
                         Only matching conditional blocks are parsed and extracted from <code>FLUXFLOW.md</code>; any outside raw text or unmatched model blocks are strictly ignored:
                     </p>
                     <pre className="bg-slate-900 text-slate-100 p-4 rounded-lg text-sm my-3 font-mono">
-{`<!-- 1. Unique target (provider + model) -->
-<start_model_google::gemini-2.5-flash>
+{`<!-- 1. Unique target (provider or baseUrl + model) -->
+<model provider="google" value="gemini-2.5-flash">
 Specific instruction for Gemini 2.5 Flash on Google.
-<end_model_google::gemini-2.5-flash>
+</model>
+
+<model value="https://api.example.com/v1@deepseek-v4.1-flash">
+Specific instruction for a custom OpenAI baseUrl + model.
+</model>
 
 <!-- 2. Model ID matching (any provider) -->
-<start_model_gemini-2.5-flash>
+<model value="gemini-2.5-flash">
 Instructions for this model across all providers.
-<end_model_gemini-2.5-flash>
+</model>
 
-<!-- 3. Provider block & grouping -->
-<start_provider_google>
+<!-- 3. Provider block & grouping (supports provider name or baseUrl) -->
+<provider value="google">
   Use Google Search groundings when possible.
 
-  <start_model_gemini-2.5-pro>
+  <model value="gemini-2.5-pro">
   Deep reasoning workflow.
-  <end_model_gemini-2.5-pro>
-<end_provider_google>`}
+  </model>
+</provider>`}
                     </pre>
                 </li>
                 <li>

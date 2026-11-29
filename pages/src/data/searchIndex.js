@@ -164,6 +164,97 @@ export const searchIndex = [
         keywords: ['vscode', 'extension', 'companion', 'websocket', 'bridge'],
         description: 'Real-time synchronization between CLI and Editor.'
     },
+    {
+        title: 'UI Layer: React & Ink',
+        path: '/architecture',
+        section: 'ui-layer',
+        keywords: ['ui', 'react', 'ink', 'terminal', 'tui', 'render'],
+        description: 'React & Ink terminal rendering architecture.'
+    },
+    {
+        title: 'Interactive Sub-Terminal',
+        path: '/architecture',
+        section: 'sub-terminal',
+        keywords: ['sub-terminal', 'pty', 'shell', 'interactive', 'terminal'],
+        description: 'Embedded interactive sub-terminal for live command execution.'
+    },
+    {
+        title: 'Human-in-the-Loop (HITL) & Security',
+        path: '/architecture',
+        section: 'hitl-verification',
+        keywords: ['hitl', 'security', 'approval', 'permission', 'safety', 'verification'],
+        description: 'Human-in-the-loop approval gates and security safeguards.'
+    },
+    {
+        title: 'Project Instructions & Skills System',
+        path: '/architecture',
+        section: 'project-instructions-skills',
+        keywords: ['skills', 'agents.md', 'fluxflow.md', 'instructions', 'skill', 'global', 'local', 'conditional', 'xml', 'model', 'provider', 'baseurl'],
+        description: 'Global & project instructions (AGENTS.md, FLUXFLOW.md) and hierarchical Skills discovery.'
+    },
+    {
+        title: 'Real-Time Steering & Resolution',
+        path: '/architecture',
+        section: 'steering-resolution',
+        keywords: ['steering', 'steer', 'real-time', 'interrupt', 'resolution'],
+        description: 'Mid-execution steering and conflict resolution.'
+    },
+    {
+        title: 'Thinking Levels & Reasoning',
+        path: '/architecture',
+        section: 'thinking-visualization',
+        keywords: ['thinking', 'reasoning', 'levels', 'thought', 'visualization'],
+        description: 'Configurable thinking levels and reasoning visualization.'
+    },
+    {
+        title: 'Streaming & Tool Protocol',
+        path: '/architecture',
+        section: 'dual-model-system',
+        keywords: ['streaming', 'tool', 'protocol', 'dsl', 'fidelity'],
+        description: 'Streaming responses and tool-calling protocol.'
+    },
+    {
+        title: 'The Subagent System',
+        path: '/architecture',
+        section: 'subagent-system',
+        keywords: ['subagent', 'subagents', 'delegate', 'async', 'parallel', 'agent'],
+        description: 'Spawning and coordinating asynchronous subagents.'
+    },
+    {
+        title: 'Emergency Rollback System',
+        path: '/architecture',
+        section: 'emergency-rollback',
+        keywords: ['rollback', 'undo', 'emergency', 'restore', 'backup'],
+        description: 'Instant emergency rollback for file and state changes.'
+    },
+    {
+        title: 'System Integrity & Self-Healing',
+        path: '/architecture',
+        section: 'self-healing',
+        keywords: ['integrity', 'self-healing', 'recovery', 'health'],
+        description: 'Automatic system integrity checks and self-healing.'
+    },
+    {
+        title: 'Multimodal Pipeline',
+        path: '/architecture',
+        section: 'multimodal-pipeline',
+        keywords: ['multimodal', 'image', 'vision', 'audio', 'media'],
+        description: 'Multimodal input processing pipeline.'
+    },
+    {
+        title: 'Computer Use & GUI Automation (ICU Mode)',
+        path: '/architecture',
+        section: 'computer-use',
+        keywords: ['icu', 'computer use', 'gui', 'automation', 'mouse', 'keyboard', 'screen'],
+        description: 'GUI automation and computer use in ICU Mode.'
+    },
+    {
+        title: 'Persistence, Data Sanctuary & Safety',
+        path: '/architecture',
+        section: 'persistence-safety',
+        keywords: ['persistence', 'sanctuary', 'data', 'storage', 'safety', 'backup'],
+        description: 'Persistent state, data sanctuary, and safety guarantees.'
+    },
 
     // Tools
     {
