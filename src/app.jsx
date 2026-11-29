@@ -3058,8 +3058,8 @@ export default function App({ args = [] }) {
     }, [isInitializing]);
 
     const COMMANDS = [
-        { cmd: '/quit', desc: 'Exit and shutdown Flux' },
-        { cmd: '/new', display: '/new (clear)', desc: 'Start a new chat (alias: /clear)' },
+        { cmd: '/quit', desc: 'Exit and shutdown fluxflow' },
+        { cmd: '/new', desc: 'Start a new chat (alias: /clear)' },
         {
             cmd: '/key',
             desc: 'Manage API keys',
@@ -6199,13 +6199,38 @@ export default function App({ args = [] }) {
             const parts = input.split(' ');
             const query = parts[parts.length - 1].toLowerCase();
 
+            const getSuggestionMatchScore = (item, searchQuery) => {
+                const q = String(searchQuery || '').toLowerCase();
+                if (!q) return 0;
+
+                const cleanValue = (value) => {
+                    const cleaned = String(value || '').toLowerCase();
+                    return cleaned.startsWith('/') ? cleaned.slice(1) : cleaned;
+                };
+
+                const cmd = cleanValue(item?.cmd);
+                const display = cleanValue(item?.display);
+                const desc = cleanValue(item?.desc);
+
+                if (cmd.startsWith(q)) return 0;
+                if (cmd.includes(q)) return 1;
+                if (display.startsWith(q)) return 2;
+                if (display.includes(q)) return 3;
+                if (desc.startsWith(q)) return 4;
+                if (desc.includes(q)) return 5;
+                return null;
+            };
+
+            const sortByMatchPriority = (items, searchQuery) => items
+                .map((item, index) => ({ item, index, score: getSuggestionMatchScore(item, searchQuery) }))
+                .filter(entry => entry.score !== null)
+                .sort((a, b) => a.score - b.score || a.index - b.index)
+                .map(entry => entry.item);
+
             // Level 1: Main Commands
             if (parts.length === 1) {
                 const cleanQuery = query.startsWith('/') ? query.slice(1) : query;
-                return COMMANDS.filter(c => {
-                    const cleanCmd = c.cmd.startsWith('/') ? c.cmd.slice(1) : c.cmd;
-                    return cleanCmd.toLowerCase().includes(cleanQuery);
-                });
+                return sortByMatchPriority(COMMANDS, cleanQuery);
             }
 
             // Deep Nested Commands Autocomplete Engine
@@ -6220,7 +6245,7 @@ export default function App({ args = [] }) {
                 }
             }
 
-            return currentList.filter(s => s.cmd.toLowerCase().includes(query));
+            return sortByMatchPriority(currentList, query);
         }
 
         // File Autocomplete Support
