@@ -247,26 +247,81 @@ export const localAgentsMD = readLocalAgentsInstruction();
 export let globalFluxflowMD = readGlobalFluxflowInstruction();
 export let localFluxflowMD = readLocalFluxflowInstruction();
 
+export const normalizeBaseUrl = (url = '') => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+
 // Filter function strictly for FLUXFLOW.md model conditionals (ignores non-conditional raw text)
-export const filterModelConditionalTags = (content, targetModel = '', aiProvider = '') => {
+export const filterModelConditionalTags = (content, targetModel = '', aiProvider = '', baseUrl = '') => {
     if (!content) return '';
 
     const provider = aiProvider.toLowerCase().trim();
+    const resolvedBaseUrl = normalizeBaseUrl(baseUrl);
     const model = targetModel.toLowerCase().trim();
     const modelBasename = path.posix.basename(model);
     const uniqueTargetAt = provider && model ? `${provider}@${model}` : '';
     const uniqueBasenameTargetAt = provider && modelBasename ? `${provider}@${modelBasename}` : '';
+    const baseUrlTargetAt = resolvedBaseUrl && model ? `${resolvedBaseUrl}@${model}` : '';
+    const baseUrlBasenameTargetAt = resolvedBaseUrl && modelBasename ? `${resolvedBaseUrl}@${modelBasename}` : '';
+
+    const isProviderMatch = (tagProvider) => {
+        if (!tagProvider) return false;
+        const normTag = normalizeBaseUrl(tagProvider);
+        return (provider && tagProvider === provider) || (resolvedBaseUrl && normTag === resolvedBaseUrl);
+    };
 
     const isModelMatch = (tag) => {
         if (!tag || !model) return false;
-        return tag === model || tag === modelBasename || tag === uniqueTargetAt || tag === uniqueBasenameTargetAt;
+        const normTag = tag.includes('@')
+            ? `${normalizeBaseUrl(tag.slice(0, tag.lastIndexOf('@')))}@${tag.slice(tag.lastIndexOf('@') + 1)}`
+            : tag;
+        return tag === model || tag === modelBasename
+            || tag === uniqueTargetAt || tag === uniqueBasenameTargetAt
+            || normTag === baseUrlTargetAt || normTag === baseUrlBasenameTargetAt;
+    };
+
+    const parseModelAttrs = (attrStr) => {
+        const provMatch = attrStr.match(/\bprovider=["']([^"']+)["']/i);
+        const valMatch = attrStr.match(/\bvalue=["']([^"']+)["']/i);
+        return {
+            provVal: provMatch ? provMatch[1].trim().toLowerCase() : null,
+            modelVal: valMatch ? valMatch[1].trim().toLowerCase() : null
+        };
     };
 
     const matchedBlocks = [];
 
+    // --- New syntax: <provider value="provider/baseUrl">...</provider> & <model [provider="..."] value="...">...</model> ---
+    // Strip matched/processed <provider> blocks so standalone <model> pass doesn't double-match nested models
+    let remaining = content.replace(/<provider\s+value=["']([^"']+)["']\s*>([\s\S]*?)<\/provider>/gi, (match, provVal, inner) => {
+        const tagProv = provVal.trim().toLowerCase();
+        if (isProviderMatch(tagProv)) {
+            // Replace nested <model ...> blocks in-place to preserve document order
+            const providerClean = inner.replace(/[ \t]*<model\s+([^>]*)>([\s\S]*?)<\/model>/gi, (m, attrs, modelInner) => {
+                const { provVal: nestedProv, modelVal } = parseModelAttrs(attrs);
+                if (modelVal && (!nestedProv || isProviderMatch(nestedProv)) && isModelMatch(modelVal)) {
+                    return modelInner.trim();
+                }
+                return '';
+            });
+            const trimmedProv = providerClean.trim();
+            if (trimmedProv) matchedBlocks.push(trimmedProv);
+        }
+        return '';
+    });
+
+    // Standalone <model [provider="..."] value="..."> (any attribute order)
+    remaining = remaining.replace(/<model\s+([^>]*)>([\s\S]*?)<\/model>/gi, (match, attrs, inner) => {
+        const { provVal, modelVal } = parseModelAttrs(attrs);
+        if (modelVal && (!provVal || isProviderMatch(provVal)) && isModelMatch(modelVal)) {
+            const trimmed = inner.trim();
+            if (trimmed) matchedBlocks.push(trimmed);
+        }
+        return '';
+    });
+
+    // --- Legacy syntax: <start_provider_...> & <start_model_...> ---
     // 1. Provider blocks (with nested model support & preserving provider content)
-    content.replace(/<start_provider_([^>\r\n]+)>([\s\S]*?)<end_provider_([^>\r\n]+)>/gi, (match, startProv, inner, endProv) => {
-        if (provider && startProv.trim().toLowerCase() === endProv.trim().toLowerCase() && startProv.trim().toLowerCase() === provider) {
+    remaining.replace(/<start_provider_([^>\r\n]+)>([\s\S]*?)<end_provider_([^>\r\n]+)>/gi, (match, startProv, inner, endProv) => {
+        if (startProv.trim().toLowerCase() === endProv.trim().toLowerCase() && isProviderMatch(startProv.trim().toLowerCase())) {
             const providerClean = inner.replace(/<start_model_([^>\r\n]+)>([\s\S]*?)<end_model_([^>\r\n]+)>/gi, (m, startModel, modelInner, endModel) => {
                 if (startModel.trim().toLowerCase() === endModel.trim().toLowerCase()) {
                     const tag = startModel.trim().toLowerCase();
@@ -284,8 +339,8 @@ export const filterModelConditionalTags = (content, targetModel = '', aiProvider
         return '';
     });
 
-    // 2. Standalone namespaced model blocks: <start_model_provider@model>
-    content.replace(/<start_model_([^>\r\n@]+@[^>\r\n]+)>([\s\S]*?)<end_model_([^>\r\n@]+@[^>\r\n]+)>/gi, (match, startTag, inner, endTag) => {
+    // 2. Standalone namespaced model blocks: <start_model_provider@model> or <start_model_baseUrl@model>
+    remaining.replace(/<start_model_([^>\r\n@]+@[^>\r\n]+)>([\s\S]*?)<end_model_([^>\r\n@]+@[^>\r\n]+)>/gi, (match, startTag, inner, endTag) => {
         if (startTag.trim().toLowerCase() === endTag.trim().toLowerCase()) {
             const tag = startTag.trim().toLowerCase();
             if (isModelMatch(tag)) {
@@ -297,7 +352,7 @@ export const filterModelConditionalTags = (content, targetModel = '', aiProvider
     });
 
     // 3. Standalone generic model blocks: <start_model_model-id>
-    content.replace(/<start_model_([^>\r\n]+)>([\s\S]*?)<end_model_([^>\r\n]+)>/gi, (match, startTag, inner, endTag) => {
+    remaining.replace(/<start_model_([^>\r\n]+)>([\s\S]*?)<end_model_([^>\r\n]+)>/gi, (match, startTag, inner, endTag) => {
         if (startTag.includes('@')) return '';
         if (startTag.trim().toLowerCase() === endTag.trim().toLowerCase()) {
             const tag = startTag.trim().toLowerCase();
@@ -615,13 +670,15 @@ export const getSystemInstruction = (profile, thinkingLevel, mode, systemSetting
     // Re-read FLUXFLOW.md only on model/provider change
     refreshInstructionsForTarget(aiProvider, targetModel);
 
+    const baseUrl = aiProvider === 'c_openai' ? (systemSettings?.customOpenAIBaseUrl || '') : '';
+
     // Global: Combine raw AGENTS.md + matched FLUXFLOW.md conditionals
-    const filteredGlobalFluxflow = filterModelConditionalTags(globalFluxflowMD, targetModel, aiProvider).trim();
+    const filteredGlobalFluxflow = filterModelConditionalTags(globalFluxflowMD, targetModel, aiProvider, baseUrl).trim();
     const globalPieces = [globalAgentsMD, filteredGlobalFluxflow].filter(p => p && p.length > 0);
     const combinedGlobal = globalPieces.join('\n\n').trim();
 
     // Local/Project: Combine raw AGENTS.md + matched FLUXFLOW.md conditionals
-    const filteredLocalFluxflow = filterModelConditionalTags(localFluxflowMD, targetModel, aiProvider).trim();
+    const filteredLocalFluxflow = filterModelConditionalTags(localFluxflowMD, targetModel, aiProvider, baseUrl).trim();
     const localPieces = [localAgentsMD, filteredLocalFluxflow].filter(p => p && p.length > 0);
     const combinedLocal = localPieces.join('\n\n').trim();
 

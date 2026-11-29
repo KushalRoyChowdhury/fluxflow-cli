@@ -19,7 +19,7 @@ import AskUserModal from './components/AskUserModal.jsx';
 import gradient from 'gradient-string';
 import { getAPIKey, saveAPIKey, removeAPIKey, getProviderAPIKey, saveProviderAPIKey } from './utils/secrets.js';
 import { runKeyCommand } from './utils/keyCommand.js';
-import { clearAllTempKeys, setNoticeHandler } from './utils/secrets_v2.js';
+import { clearAllTempKeys, setNoticeHandler, resolveBaseUrl } from './utils/secrets_v2.js';
 import { initAI, getAIStream, signalTermination, getActiveToolContext, detectToolCalls, maskCodeSpans, stripTrailingFluffAfterTools } from './utils/ai.js';
 import { subagentProgress } from './utils/subagent_state.js';
 import { loadSettings, saveSettings } from './utils/settings.js';
@@ -55,7 +55,7 @@ import { checkPuppeteerReady, installPuppeteerBrowser } from './utils/setup.js';
 import { formatTokens, parseMessageToBlocks, clearBlocksCache, flattenString, splitTypewriterTokens } from './utils/text.js';
 import { isBridgeConnected, initBridge, sendStatus, registerBridgeRejectionListener } from './utils/editor.js';
 import GlintText from './components/GlintText.jsx';
-import { loadedFilesCount, getLoadedFilesSummary, globalSkills, localSkills } from './utils/prompts.js';
+import { loadedFilesCount, getLoadedFilesSummary, globalSkills, localSkills, normalizeBaseUrl } from './utils/prompts.js';
 import { getProcessTree } from './utils/process.js';
 
 
@@ -4538,10 +4538,16 @@ export default function App({ args = [] }) {
                     break;
                 }
                 case '/target': {
-                    setMessages(prev => {
-                        setCompletedIndex(prev.length + 1);
-                        return [...prev, { id: 'target-' + Date.now(), role: 'system', text: `✦ Unique Model Id for FluxFlow\n⠀⠀\x1b[2m└─\x1b[22m ${aiProvider}@${activeModel}\n⠀`, isMeta: true }];
-                    });
+                    (async () => {
+                        const resolvedBase = aiProvider === 'c_openai' ? normalizeBaseUrl(await resolveBaseUrl(aiProvider)) : '';
+                        const targetId = resolvedBase
+                            ? `${resolvedBase}@${activeModel}`
+                            : `${aiProvider}@${activeModel}`;
+                        setMessages(prev => {
+                            setCompletedIndex(prev.length + 1);
+                            return [...prev, { id: 'target-' + Date.now(), role: 'system', text: `✦ Unique Model Id for FluxFlow\n⠀⠀\x1b[2m└─\x1b[22m Provider: ${resolvedBase || aiProvider}\n⠀⠀\x1b[2m└─\x1b[22m Model: ${activeModel}\n⠀⠀\x1b[2m└─\x1b[22m ${targetId}\n⠀`, isMeta: true }];
+                        });
+                    })();
                     break;
                 }
                 case '/reset': {
