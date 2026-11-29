@@ -3979,7 +3979,7 @@ export default function App({ args = [] }) {
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-df\x1b[0m, \x1b[36m--default\x1b[0m   set provider startup model\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-rm\x1b[0m, \x1b[36m--remove\x1b[0m    drop a model from the provider list\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-rn\x1b[0m, \x1b[36m-mv\x1b[0m, \x1b[36m--rename\x1b[0m  rename a model ID (needs old + new)\n` +
-                                        `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-p\x1b[0m, \x1b[36m--price\x1b[0m     read/set pricing (\x1b[2m-i\x1b[22m alias)\n` +
+                                        `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-p\x1b[0m, \x1b[36m--price\x1b[0m     read/set pricing; \x1b[2m0/reset\x1b[22m clears (\x1b[2m-i\x1b[22m alias)\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[36m-r\x1b[0m, \x1b[36m--raw\x1b[0m       bare one-liner output, pairs with --price\n` +
                                         `⠀\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[2mClusters: -sv = -s -v, -vs = -v -s, -svr = -s -v -r.\x1b[22m\n` +
@@ -3988,6 +3988,7 @@ export default function App({ args = [] }) {
                                         `⠀\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[2m/model <id> -sv            save + mark vision\x1b[22m\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[2m/model <id> -p "IN 0.15, OUT 0.6"\x1b[22m\n` +
+                                        `⠀⠀\x1b[2m└─\x1b[22m \x1b[2m/model <id> -p reset       clear pricing\x1b[22m\n` +
                                         `⠀⠀\x1b[2m└─\x1b[22m \x1b[2m/model old new -rn          rename\x1b[22m\n` +
                                         `⠀`
                                 }];
@@ -4029,7 +4030,8 @@ export default function App({ args = [] }) {
                             infoArgsStr = (infoMatch[1] ?? infoMatch[2] ?? infoMatch[3] ?? infoMatch[4] ?? '').trim();
                             cleanedCmdStr = (cleanedCmdStr.slice(0, infoMatch.index) + ' ' + cleanedCmdStr.slice(infoMatch.index + infoMatch[0].length)).trim();
 
-                            if (infoArgsStr === '0') {
+                            const normalizedInfoArg = infoArgsStr.toLowerCase();
+                            if (normalizedInfoArg === '0' || normalizedInfoArg === 'reset') {
                                 isResetInfo = true;
                                 parsedPricing = null;
                             } else {
