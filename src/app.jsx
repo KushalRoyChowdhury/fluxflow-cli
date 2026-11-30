@@ -232,6 +232,7 @@ const getPromoOptions = (ideName) => {
 const BridgePromo = ({ width, height, selectedIndex, aiProvider, theme = 'Dark' }) => {
     const ideName = getIDEName();
     const options = getPromoOptions(ideName);
+    const colors = getThemeColors(theme);
 
     return (
         <Box
@@ -244,26 +245,26 @@ const BridgePromo = ({ width, height, selectedIndex, aiProvider, theme = 'Dark' 
             <Box marginBottom={1} width={Math.min(80, width - 4)} justifyContent="flex-start">
                 <Text>{getFluxLogo(versionFluxflow, aiProvider, theme)}</Text>
             </Box>
-            <Box flexDirection="column" borderStyle="double" borderColor="grey" paddingX={3} paddingY={1} width={Math.min(80, width - 4)}>
-                <Text bold color="white" textAlign="center">🚀 UPGRADE YOUR WORKFLOW</Text>
+            <Box flexDirection="column" borderStyle="double" borderColor={colors.borderMuted} paddingX={3} paddingY={1} width={Math.min(80, width - 4)}>
+                <Text bold color={colors.text} textAlign="center">🚀 UPGRADE YOUR WORKFLOW</Text>
                 <Box marginY={1} flexDirection="column" alignItems="left">
-                    <Text>You're in <Text bold color="cyan">{ideName}</Text>, but the <Text bold color="white">FluxFlow-CLI Companion</Text> is not installed.</Text>
+                    <Text>You're in <Text bold color={colors.primary}>{ideName}</Text>, but the <Text bold color={colors.text}>FluxFlow-CLI Companion</Text> is not installed.</Text>
                     <Box flexDirection="column" marginY={1}>
-                        <Text color="gray">  ✅ Real-time IDE context & Error Resolution</Text>
-                        <Text color="gray">  ✅ Auto-open files created by agent</Text>
-                        <Text color="gray">  ✅ Native DIFFing for AI edits</Text>
-                        <Text color="gray">  ✅ Direct IDE context sharing</Text>
-                        <Text color="gray">  ✅ Surgical Diagnostic Sync</Text>
-                        <Text color="gray">  ✅ Native Right-Click ❯ Chat integration</Text>
-                        <Text color="gray">  ✅ Live Status in IDE</Text>
-                        <Text color="gray">  ✅ Clickable terminal-to-code links</Text>
+                        <Text color={colors.textMuted}>  ✅ Real-time IDE context & Error Resolution</Text>
+                        <Text color={colors.textMuted}>  ✅ Auto-open files created by agent</Text>
+                        <Text color={colors.textMuted}>  ✅ Native DIFFing for AI edits</Text>
+                        <Text color={colors.textMuted}>  ✅ Direct IDE context sharing</Text>
+                        <Text color={colors.textMuted}>  ✅ Surgical Diagnostic Sync</Text>
+                        <Text color={colors.textMuted}>  ✅ Native Right-Click ❯ Chat integration</Text>
+                        <Text color={colors.textMuted}>  ✅ Live Status in IDE</Text>
+                        <Text color={colors.textMuted}>  ✅ Clickable terminal-to-code links</Text>
                     </Box>
                 </Box>
 
                 <Box flexDirection="column" marginTop={1}>
                     {options.map((opt, i) => (
                         <Box key={i}>
-                            <Text color={selectedIndex === i ? "yellow" : "white"} bold={selectedIndex === i}>
+                            <Text color={selectedIndex === i ? colors.warning : colors.text} bold={selectedIndex === i}>
                                 {selectedIndex === i ? " ❯ " : "   "}
                                 {opt.label}
                             </Text>
@@ -281,6 +282,7 @@ const BridgePromo = ({ width, height, selectedIndex, aiProvider, theme = 'Dark' 
 
 const BridgeRejected = ({ width, height, aiProvider, theme = 'Dark', reason }) => {
     const ideName = getIDEName();
+    const colors = getThemeColors(theme);
     const isVersion = reason === 'version_mismatch';
 
     return (
@@ -301,7 +303,7 @@ const BridgeRejected = ({ width, height, aiProvider, theme = 'Dark', reason }) =
                         {isVersion
                             ? 'Your FluxFlow CLI version is not supported by the '
                             : 'CWD mismatch from '}
-                        {!isVersion && <Text bold color="white">{ideName}</Text>}
+                        {!isVersion && <Text bold color={colors.text}>{ideName}</Text>}
                         {!isVersion && ' workspace. '}
                         IDE features aren&apos;t available right now.
                     </Text>
@@ -338,7 +340,8 @@ const updatedOn = packageJson.date || '2026-05-20';
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 let interval_for_timer;
 
-const StatusSpinner = () => {
+const StatusSpinner = ({ theme = 'Dark' }) => {
+    const colors = getThemeColors(theme);
     const [tick, setTick] = useState(0);
     useEffect(() => {
         const interval = setInterval(() => {
@@ -346,7 +349,7 @@ const StatusSpinner = () => {
         }, 33);
         return () => clearInterval(interval);
     }, []);
-    return <Text color="magenta">{SPINNER_FRAMES[Math.floor(tick / 3) % SPINNER_FRAMES.length]}</Text>;
+    return <Text color={colors.accent}>{SPINNER_FRAMES[Math.floor(tick / 3) % SPINNER_FRAMES.length]}</Text>;
 };
 
 const ResolutionModal = ({ data, onResolve, onEdit, theme = 'Dark' }) => {
@@ -544,8 +547,9 @@ const getLatencyColor = (delay) => {
     return '#ff0000';
 };
 
-const SubagentRow = React.memo(({ sa, showTPMEstimate = false }) => {
-    const [dotColor, setDotColor] = useState('green');
+const SubagentRow = React.memo(({ sa, showTPMEstimate = false, theme = 'Dark' }) => {
+    const colors = getThemeColors(theme);
+    const [dotColor, setDotColor] = useState(colors.success || 'green');
     const [displayedWps, setDisplayedWps] = useState(0);
     const chunkTimesRef = useRef([]);
     const smoothedDelayRef = useRef(370); // EMA of delay, starts at fast/green
@@ -671,8 +675,8 @@ const SubagentRow = React.memo(({ sa, showTPMEstimate = false }) => {
 
     return (
         <Box justifyContent="space-between" width="100%">
-            <Text color="white"> • {sa.title} <Text color="white" dimColor>({sa.id})</Text></Text>
-            <Text color="white"><Text color="white" dimColor bold>{sa.currentTool || 'Active'}</Text>{!showTPMEstimate && <Text color={dotColor}> ●</Text>}{showTPMEstimate && <Text color="white" dimColor bold> ~{displayedWps} tok/s</Text>}</Text>
+            <Text color={colors.text}> • {sa.title} <Text color={colors.textMuted} dimColor>({sa.id})</Text></Text>
+            <Text color={colors.text}><Text color={colors.textMuted} dimColor bold>{sa.currentTool || 'Active'}</Text>{!showTPMEstimate && <Text color={dotColor}> ●</Text>}{showTPMEstimate && <Text color={colors.textMuted} dimColor bold> ~{displayedWps} tok/s</Text>}</Text>
         </Box>
     );
 });
@@ -5436,7 +5440,7 @@ export default function App({ args = [] }) {
                                             id: 'hint-' + Date.now(),
                                             role: 'user',
                                             text: `${prefix} \n${cleanText}`,
-                                            color: 'cyan',
+                                            color: systemSettings.theme ? getThemeColors(systemSettings.theme).primary : colors.primary,
                                             isSteeringHint: true,
                                             hintType: isBtw ? 'QUESTION' : 'STEERING HINT',
                                             hintContent: cleanText
@@ -6274,7 +6278,7 @@ export default function App({ args = [] }) {
                 paddingX={1}
                 width="100%"
             >
-                <Text color={isSelected ? 'white' : 'gray'} bold={isSelected}>
+                <Text color={isSelected ? colors.text : colors.textMuted} bold={isSelected}>
                     {isSelected ? '❯ ' : '  '}{label}
                 </Text>
             </Box>
@@ -7073,8 +7077,8 @@ export default function App({ args = [] }) {
                                 {renderProgressBar('Monthly Tokens', monthlyCurrent, monthlyLimit, 'yellow')}
                                 {(!shouldClearValue(dailyCostLimit) || !shouldClearValue(monthlyCostLimit)) && (
                                     <>
-                                        {renderProgressBar('Daily Cost', dailyCostCurrent, dailyCostLimit, 'cyan')}
-                                        {renderProgressBar('Monthly Cost', monthlyCostCurrent, monthlyCostLimit, 'magenta')}
+                                        {renderProgressBar('Daily Cost', dailyCostCurrent, dailyCostLimit)}
+                                        {renderProgressBar('Monthly Cost', monthlyCostCurrent, monthlyCostLimit)}
                                     </>
                                 )}
                                 {resetInfo ? (
@@ -8002,10 +8006,10 @@ export default function App({ args = [] }) {
                 );
             case 'keybindingsPrompt':
                 return (
-                    <Box flexDirection="column" borderStyle="round" borderColor="grey" paddingX={2} paddingY={1} width="100%">
-                        <Text color="white" bold underline>CONFIGURE SHIFT+ENTER NEWLINE</Text>
+                    <Box flexDirection="column" borderStyle="round" borderColor={colors.borderMuted} paddingX={2} paddingY={1} width="100%">
+                        <Text color={colors.text} bold underline>CONFIGURE SHIFT+ENTER NEWLINE</Text>
                         <Text>
-                            {'\n'}To support multi-line inputs with <Text bold color="white">Shift + Enter</Text> for newline, a terminal sequence keybinding needs to be added to your IDE configuration.
+                            {'\n'}To support multi-line inputs with <Text bold color={colors.text}>Shift + Enter</Text> for newline, a terminal sequence keybinding needs to be added to your IDE configuration.
                             {'\n\n'}Would you like FluxFlow to automatically add this to your {getIDEName()} keybindings?
                         </Text>
                         <Box marginTop={1}>
@@ -8037,7 +8041,7 @@ export default function App({ args = [] }) {
             case 'parserDownload':
                 return (
                     <Box width="100%" alignItems="center" justifyContent="center">
-                        <ParserDownloadModal onClose={() => setActiveView('settings')} />
+                        <ParserDownloadModal onClose={() => setActiveView('settings')} theme={systemSettings.theme} />
                     </Box>
                 );
             case 'resolution':
@@ -8069,9 +8073,9 @@ export default function App({ args = [] }) {
 
                 if (isOverwriteModal) {
                     return (
-                        <Box flexDirection="column" borderStyle="round" borderColor="white" paddingX={2} paddingY={1} width="100%">
-                            <Text color="white" bold underline>OVERWRITE PROTECTION</Text>
-                            <Text marginTop={1}>Agent wants to rewrite <Text color="cyan" bold>{approvalFilePath || 'file'}</Text>. This will overwrite the existing file content completely.</Text>
+                        <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
+                            <Text color={colors.text} bold underline>OVERWRITE PROTECTION</Text>
+                            <Text marginTop={1}>Agent wants to rewrite <Text color={colors.primary} bold>{approvalFilePath || 'file'}</Text>. This will overwrite the existing file content completely.</Text>
 
                             <Box marginTop={1}>
                                 <CommandMenu
@@ -8094,13 +8098,13 @@ export default function App({ args = [] }) {
                 }
 
                 return (
-                    <Box flexDirection="column" borderStyle="round" borderColor="white" paddingX={2} paddingY={1} width="100%">
-                        <Text color="white" bold underline>{pendingApproval?.tool === 'view_file' ? 'FILE READ PERMISSION' : 'FILE WRITE PERMISSION'}</Text>
-                        <Text marginTop={1}>The agent is attempting to {pendingApproval?.tool === 'view_file' ? 'read' : 'modify'}: <Text color="cyan">{parseArgs(pendingApproval?.args || '{}').path || 'Unknown File'}</Text></Text>
+                    <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
+                        <Text color={colors.text} bold underline>{pendingApproval?.tool === 'view_file' ? 'FILE READ PERMISSION' : 'FILE WRITE PERMISSION'}</Text>
+                        <Text marginTop={1}>The agent is attempting to {pendingApproval?.tool === 'view_file' ? 'read' : 'modify'}: <Text color={colors.primary}>{parseArgs(pendingApproval?.args || '{}').path || 'Unknown File'}</Text></Text>
 
                         {pendingApproval?.tool === 'view_file' ? null : (!isBridgeConnected() ? (
                             <Box marginTop={1} borderStyle="single" borderColor="#333" paddingX={1} flexDirection="column">
-                                <Text color="gray">--- PROPOSED CONTENT ---</Text>
+                                <Text color={colors.textMuted}>--- PROPOSED CONTENT ---</Text>
                                 {(() => {
                                     const args = parseArgs(pendingApproval?.args || '{}');
 
@@ -8138,7 +8142,7 @@ export default function App({ args = [] }) {
                                                     const hasNew = pair.new !== null;
                                                     return (
                                                         <Box key={idx} flexDirection="column" marginTop={idx > 0 ? 1 : 0}>
-                                                            {patchPairs.length > 1 && <Text color="gray">Block {idx + 1}:</Text>}
+                                                            {patchPairs.length > 1 && <Text color={colors.textMuted}>Block {idx + 1}:</Text>}
                                                             {hasOld && <Box><Text color="red" wrap="anywhere" bold>- {pair.replace}</Text></Box>}
                                                             {hasNew && <Box marginTop={hasOld ? 0 : 0}><Text color="green" wrap="anywhere" bold>+ {pair.new.replace(/\[\/n\]?/g, '\\n')}</Text></Box>}
                                                         </Box>
@@ -8149,12 +8153,12 @@ export default function App({ args = [] }) {
                                     }
 
                                     const newVal = args.content || args.ReplacementContent || args.content_to_add || args.replacementContent || args.newContent || null;
-                                    return <Text color="white" wrap="anywhere">{(newVal ? newVal.replace(/\[\/n\]?/g, '\\n') : null) || 'Updating file content...'}</Text>;
+                                    return <Text color={colors.text} wrap="anywhere">{(newVal ? newVal.replace(/\[\/n\]?/g, '\\n') : null) || 'Updating file content...'}</Text>;
                                 })()}
                             </Box>
                         ) : (
                             <Box marginTop={1} paddingX={1}>
-                                <Text color="cyan" italic>FluxFlow Companion is active. Review the changes in your editor.</Text>
+                                <Text color={colors.primary} italic>FluxFlow Companion is active. Review the changes in your editor.</Text>
                             </Box>
                         ))}
 
@@ -8328,8 +8332,8 @@ export default function App({ args = [] }) {
                 );
             case 'terminalApproval':
                 return (
-                    <Box flexDirection="column" borderStyle="round" borderColor="white" paddingX={2} paddingY={1} width="100%">
-                        <Text color="white" bold underline>TERMINAL COMMAND OVERSIGHT</Text>
+                    <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
+                        <Text color={colors.text} bold underline>TERMINAL COMMAND OVERSIGHT</Text>
                         <Box marginTop={1}>
                             <Text>Agent requested to run: <Text color="yellow" bold>{parseArgs(pendingApproval?.args || '{}').command || 'Unknown Command'}</Text></Text>
                         </Box>
@@ -8386,7 +8390,7 @@ export default function App({ args = [] }) {
                                 </Box>
                                 <Box flexDirection="column" marginTop={1} width="100%">
                                     {activeSubagents.filter(sa => sa.status === 'running').map(sa => (
-                                        <SubagentRow key={sa.id} sa={sa} showTPMEstimate={systemSettings.showTPMEstimate} />
+                                        <SubagentRow key={sa.id} sa={sa} showTPMEstimate={systemSettings.showTPMEstimate} theme={systemSettings.theme} />
                                     ))}
                                 </Box>
                             </Box>
@@ -8425,8 +8429,9 @@ export default function App({ args = [] }) {
 
                                         {/* Look at the shine! (≧∇≦)/ */}
                                         <GlintText
-                                            text={statusText.trim().length > 40 && !statusText.toLowerCase().includes('trying') ? `${statusText.trim().slice(0, 40)}...` : statusText.trim()}
-                                            baseColor={colors.textExclusive || colors.text}
+                                                text={statusText.trim().length > 40 && !statusText.toLowerCase().includes('trying') ? `${statusText.trim().slice(0, 40)}...` : statusText.trim()}
+                                                theme={systemSettings.theme}
+                                                baseColor={colors.textExclusive || colors.text}
                                             glintColor={colors.textMutedExclusive || colors.textMuted}
                                             // baseColor="#B5B8D9"
                                             // glintColor="#D4DEE7"
@@ -8458,6 +8463,7 @@ export default function App({ args = [] }) {
                                             <Box>
                                                 <GlintText
                                                     text="Waiting for API Response"
+                                                    theme={systemSettings.theme}
                                                     baseColor={colors.text}
                                                     glintColor={colors.textMuted}
                                                     glintWidth={4}
@@ -8473,6 +8479,7 @@ export default function App({ args = [] }) {
                                             <Box>
                                                 <GlintText
                                                     text={wittyPhrase}
+                                                    theme={systemSettings.theme}
                                                     baseColor={colors.text}
                                                     glintColor={colors.textMuted}
                                                     italic
@@ -8488,8 +8495,9 @@ export default function App({ args = [] }) {
                                 })()}
 
                                 <GlintText
-                                    text={path.basename(activeModel) || (activeModel.length > 1 ? activeModel : 'Use \'/model model-id\' to select model')}
-                                    baseColor={colors.text}
+                                                    text={path.basename(activeModel) || (activeModel.length > 1 ? activeModel : 'Use \'/model model-id\' to select model')}
+                                                    theme={systemSettings.theme}
+                                                    baseColor={colors.text}
                                     glintColor={colors.textMuted}
                                     glintWidth={3}
                                     speed={80}
@@ -8536,13 +8544,14 @@ export default function App({ args = [] }) {
                                                 )}
                                                 <MultilineInput
                                                     key={`input-${inputKey}`}
+                                                    theme={systemSettings.theme}
                                                     onPasteStateChange={setHasPasteBlock}
                                                     focus={!isTerminalFocused && !isCompressing}
                                                     showCursor={isAppFocused && !isCompressing}
                                                     cursorColor={colors.inputText}
                                                     lastFocusEventTime={lastFocusEventTime.current}
                                                     value={input}
-                                                    textStyle={{ bold: true, color: colors.inputText }}
+                                                    textStyle={{ color: colors.inputText }}
                                                     columns={terminalSize.columns}
                                                     onChange={(val) => {
                                                         const cleanVal = val.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\\\s*\n/g, '\n');
@@ -8619,16 +8628,16 @@ export default function App({ args = [] }) {
         <Box flexDirection="column" width="100%">
             {isInitializing ? (
                 <Box flexDirection="column" paddingX={1} width="100%">
-                    <Box borderStyle="round" borderColor="cyan" padding={1} flexDirection="column" flexShrink={0} width="100%">
+                    <Box borderStyle="round" borderColor={colors.primary} padding={1} flexDirection="column" flexShrink={0} width="100%">
                         <Box flexDirection="row">
-                            <Text color="cyan">
+                            <Text color={colors.primary}>
                                 <Spinner type="dots" />
                             </Text>
-                            <Text color="cyan" bold> {installingDepsStatus || 'Starting Flux Flow...'}</Text>
+                            <Text color={colors.primary} bold> {installingDepsStatus || 'Starting Flux Flow...'}</Text>
                         </Box>
                         {installingDepsStatus && (
                             <Box marginTop={1}>
-                                <Text color="gray">Downloading and setting up Chromium engine in background, please wait...</Text>
+                                <Text color={colors.textMuted}>Downloading and setting up Chromium engine in background, please wait...</Text>
                             </Box>
                         )}
                     </Box>
@@ -8678,15 +8687,15 @@ export default function App({ args = [] }) {
                         )}
 
                         {(!apiKey && !(aiProvider === 'c_openai' && systemSettings.customOpenAIBaseUrl)) ? (
-                            <Box borderStyle="round" borderColor="white" padding={0} flexDirection="column" flexShrink={0} width="100%">
+                            <Box borderStyle="round" borderColor={colors.border || colors.text} padding={0} flexDirection="column" flexShrink={0} width="100%">
                                 <Box paddingX={1} marginBottom={1}>
-                                    <Text color="gray" bold>{aiProvider === 'c_openai' ? 'CUSTOM BASE URL REQUIRED' : 'API KEY REQUIRED'}</Text>
+                                    <Text color={colors.textMuted} bold>{aiProvider === 'c_openai' ? 'CUSTOM BASE URL REQUIRED' : 'API KEY REQUIRED'}</Text>
                                 </Box>
 
                                 <Box paddingX={1} flexDirection="column">
                                     {setupStep === 0 ? (
                                         <>
-                                            <Text color="white">Select your Preferred Provider:</Text>
+                                            <Text color={colors.text}>Select your Preferred Provider:</Text>
                                             <Box marginTop={1}>
                                                 <CommandMenu
                                                     searchable={true}
@@ -8721,13 +8730,13 @@ export default function App({ args = [] }) {
                                         </>
                                     ) : (
                                         <>
-                                            <Text color="white">
+                                            <Text color={colors.text}>
                                                 {aiProvider === 'Ollama'
                                                     ? 'Enter Ollama API Key (or type LOCAL to use local host):'
                                                     : (aiProvider === 'c_openai' ? 'Enter Custom OpenAI Base URL (.../v1):' : `Enter your ${aiProvider} API Key:`)}
                                             </Text>
                                             <Box marginTop={1}>
-                                                <Text color="gray" bold> {'>'} </Text>
+                                                <Text color={colors.textMuted} bold> {'>'} </Text>
                                                 <TextInput
                                                     value={tempKey}
                                                     onChange={setTempKey}
@@ -8740,7 +8749,7 @@ export default function App({ args = [] }) {
                                 </Box>
 
                                 <Box paddingX={1} marginTop={1}>
-                                    <Text color="gray" italic>{setupStep === 0 ? '(Use arrows to select and Enter to confirm, ESC to go back)' : '(Press Enter to confirm and initialize, ESC to go back)'}</Text>
+                                    <Text color={colors.textMuted} italic>{setupStep === 0 ? '(Use arrows to select and Enter to confirm, ESC to go back)' : '(Press Enter to confirm and initialize, ESC to go back)'}</Text>
                                 </Box>
                             </Box>
                         ) : (

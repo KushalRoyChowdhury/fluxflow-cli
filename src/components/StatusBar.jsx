@@ -258,7 +258,7 @@ const StatusBar = React.memo(({ mode, thinkingLevel, tokens = '0.0k', tokensTota
                                         pct = prompt > 0 ? (cached / prompt) * 100 : 0;
                                     }
                                     if (pct < 1) return null;
-                                    return <Text color={colors.success || 'green'} dimColor> [{pct.toFixed(0)}% cached]</Text>;
+                                    return <Text color={colors.success || 'green'}> [{pct.toFixed(0)}% cached]</Text>;
                                 })()}
                             </Text>
                         </Box>
@@ -268,7 +268,7 @@ const StatusBar = React.memo(({ mode, thinkingLevel, tokens = '0.0k', tokensTota
                 }
 
                 <Box marginLeft={1}>
-                    <Text color={colors.textMuted} bold>{memoryUsage} {memoryUnit}</Text>
+                    <Text color={colors.textMuted}>{memoryUsage} {memoryUnit}</Text>
                     {/* <Text color={colors.textMuted} bold>{memoryUsage}/{memoryLimit} {memoryUnit}</Text> */}
 
                     {/* {(apiTier === 'Custom' || apiTier === 'Paid') && (

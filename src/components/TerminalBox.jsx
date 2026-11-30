@@ -254,14 +254,14 @@ export const TerminalBox = React.memo(({ command, output, completed = false, isF
                 <Box flexDirection="column" marginTop={0} backgroundColor={isPty ? undefined : colors.codeBg} paddingX={1} width="100%">
                     {linesAbove > 0 && (
                         <Box marginBottom={0}>
-                            <Text color="magenta">▲ ...{linesAbove} lines above (Use PageUp to scroll)...</Text>
+                            <Text color={colors.accent}>▲ ...{linesAbove} lines above (Use PageUp to scroll)...</Text>
                         </Box>
                     )}
                     {/* Only apply gray color if completed; let ANSI colors show during live execution */}
                     <Text color={completed ? colors.text : colors.text}>{renderedOutput}</Text>
                     {linesBelow > 0 && (
                         <Box marginTop={0}>
-                            <Text color="magenta">▼ ...{linesBelow} lines below (Use PageDown to scroll)...</Text>
+                            <Text color={colors.accent}>▼ ...{linesBelow} lines below (Use PageDown to scroll)...</Text>
                         </Box>
                     )}
                 </Box>

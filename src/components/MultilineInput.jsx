@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { wrapText } from '../utils/text.js';
+import { getThemeColors } from '../utils/theme.js';
 
 function expandTabs(text, tabSize) {
     return text.replace(/\t/g, ' '.repeat(tabSize));
@@ -190,9 +191,11 @@ export const ControlledMultilineInput = ({
     cursorIndex = 0,
     highlight,
     columns = 80,
+    theme = 'Dark',
     pasteBlocks = [],
     cursorColor
 }) => {
+    const colors = getThemeColors(theme);
     const scrollOffsetRef = useRef(0);
     const wrapWidth = useMemo(() => Math.max(20, columns - 10), [columns]);
 
@@ -291,11 +294,11 @@ export const ControlledMultilineInput = ({
                 return (
                     <Text>
                         <Text {...cStyle}>{charAtCursor}</Text>
-                        <Text color="gray" dimColor>{right}</Text>
+                        <Text color={colors.textMuted} dimColor>{right}</Text>
                     </Text>
                 );
             }
-            return <Text color="gray" dimColor>{emptyText || ' '}</Text>;
+            return <Text color={colors.textMuted} dimColor>{emptyText || ' '}</Text>;
         }
 
         const regex = /(\[Pasted \d+ (?:lines|chars)\])/g;
@@ -319,14 +322,14 @@ export const ControlledMultilineInput = ({
 
                 rendered.push(
                     <Text key={i}>
-                        <Text color={isPlaceholder ? 'magenta' : undefined}>{left}</Text>
+                        <Text color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>{left}</Text>
                         <Text {...cStyle}>{charAtCursor}</Text>
-                        <Text color={isPlaceholder ? 'magenta' : undefined}>{right}</Text>
+                        <Text color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>{right}</Text>
                     </Text>
                 );
             } else {
                 rendered.push(
-                    <Text key={i} color={isPlaceholder ? 'magenta' : undefined}>
+                    <Text key={i} color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>
                         {part}
                     </Text>
                 );

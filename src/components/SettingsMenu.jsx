@@ -952,7 +952,7 @@ export default function SettingsMenu({
                                 : 'Select Sub-Agent Model:'}
                     </Text>
                     {availableModels.length > 0 && (
-                        <Text color="gray">
+                        <Text color={colors.textMuted}>
                             {subAgentModelIndex + 1}/{availableModels.length}
                         </Text>
                     )}
@@ -961,11 +961,11 @@ export default function SettingsMenu({
                 {/* Search Bar */}
                 <Box
                     borderStyle="single"
-                    borderColor={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : 'gray'}
+                    borderColor={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : colors.borderMuted}
                     paddingX={1}
                     marginBottom={1}
                 >
-                    <Text color={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : 'gray'} bold>
+                    <Text color={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : colors.textMuted} bold>
                         🔍 Search: {' '}
                     </Text>
                     <Text color={colors.text}>
@@ -975,7 +975,7 @@ export default function SettingsMenu({
                         <Text color={colors.primary || 'cyan'}>█</Text>
                     )}
                     {!subAgentSearchQuery && subAgentFocusMode !== 'search' && (
-                        <Text color="gray" italic>(Press TAB or type to filter models...)</Text>
+                        <Text color={colors.textMuted} italic>(Press TAB or type to filter models...)</Text>
                     )}
                 </Box>
 
@@ -987,7 +987,7 @@ export default function SettingsMenu({
                             if (opt.isHeader) {
                                 return (
                                     <Box key={`hdr-${actualIndex}`} paddingX={1}>
-                                        <Text color="gray" bold underline>{opt.label}</Text>
+                                        <Text color={colors.textMuted} bold underline>{opt.label}</Text>
                                     </Box>
                                 );
                             }
@@ -1006,17 +1006,17 @@ export default function SettingsMenu({
                         })
                     ) : (
                         <Box paddingX={1}>
-                            <Text color="gray" italic>No models matching "{subAgentSearchQuery}"</Text>
+                            <Text color={colors.textMuted} italic>No models matching "{subAgentSearchQuery}"</Text>
                         </Box>
                     )}
                 </Box>
 
                 {/* Footer Navigation */}
                 <Box paddingX={1} marginTop={1} flexDirection="row" justifyContent="space-between">
-                    <Text color="gray" italic>
+                    <Text color={colors.textMuted} italic>
                         TAB to switch search/list • ▲▼ Navigate • ENTER to Select • ESC to Cancel
                     </Text>
-                    <Text color={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : 'gray'} bold>
+                    <Text color={subAgentFocusMode === 'search' ? colors.primary || 'cyan' : colors.textMuted} bold>
                         [{subAgentFocusMode.toUpperCase()} MODE]
                     </Text>
                 </Box>
@@ -1127,10 +1127,10 @@ export default function SettingsMenu({
 
                 {/* Footer Navigation */}
                 <Box paddingX={1} marginTop={1} flexDirection="row" justifyContent="space-between">
-                    <Text color="gray" italic>
+                    <Text color={colors.textMuted} italic>
                         ▲▼ Navigate • ENTER to Select • ESC to Cancel
                     </Text>
-                    <Text color="gray">
+                    <Text color={colors.textMuted}>
                         Previewing: {themeOptions[themeIndex]}{themeOptions[themeIndex] === 'Forest Sprite' ? ' ★' : ''}
                     </Text>
                 </Box>
@@ -1246,7 +1246,7 @@ export default function SettingsMenu({
                                     lastSection = item.section;
                                     elements.push(
                                         <Box key={`sec-hdr-${item.section}`} marginTop={elements.length > 0 ? 1 : 0} marginBottom={0} paddingX={1}>
-                                            <Text color="gray" bold underline>{item.section.toUpperCase()}</Text>
+                                            <Text color={colors.textMuted} bold underline>{item.section.toUpperCase()}</Text>
                                         </Box>
                                     );
                                 }
@@ -1274,7 +1274,7 @@ export default function SettingsMenu({
                                             </Text>
                                             {!isCommandListItem && !isParserDownload && (
                                                 <>
-                                                    <Text color="gray">{dots}</Text>
+                                                    <Text color={colors.textMuted}>{dots}</Text>
                                                     <Text color={getStatusColor(item)} bold>
                                                         {item.value === 'aiProvider' ? item.status : `[ ${item.status} ]`}
                                                     </Text>
@@ -1283,13 +1283,13 @@ export default function SettingsMenu({
                                         </Box>
                                         {isCommandListItem && !isEditingThis && item.status !== 'None' && (
                                             <Box paddingX={4} marginBottom={1}>
-                                                <Text color="gray">↳ {item.status}</Text>
+                                                <Text color={colors.textMuted}>↳ {item.status}</Text>
                                             </Box>
                                         )}
                                         {isEditingThis && (
                                             <Box flexDirection="column" marginLeft={4} marginBottom={1}>
-                                                <Box paddingX={1} borderStyle="single" borderColor="gray" flexDirection="row">
-                                                    <Text color="gray" bold>{'> '} </Text>
+                                                <Box paddingX={1} borderStyle="single" borderColor={colors.borderMuted} flexDirection="row">
+                                                    <Text color={colors.textMuted} bold>{'> '} </Text>
                                                     <TextInput
                                                         value={editValue}
                                                         onChange={(val) => {
@@ -1332,7 +1332,7 @@ export default function SettingsMenu({
                                                         }}
                                                     />
                                                 </Box>
-                                                <Text color="gray" italic>  {
+                                                <Text color={colors.textMuted} italic>  {
                                                     editingItem === 'customOpenAIBaseUrl'
                                                         ? 'Enter Base URL (.../v1) • Press Enter to save, Esc to cancel'
                                                         : (editingItem === 'customOpenAIKey'
@@ -1370,42 +1370,42 @@ export default function SettingsMenu({
                                             {/* OS */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>OS{' '}</Text>
-                                                <Text color="gray">{'..................... '}</Text>
+                                                <Text color={colors.textMuted}>{'..................... '}</Text>
                                                 <Text color={colors.text}>{process.env.OS || process.platform || 'N/A'}</Text>
                                             </Box>
 
                                             {/* Computer Name */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>Computer Name{' '}</Text>
-                                                <Text color="gray">{'.......... '}</Text>
+                                                <Text color={colors.textMuted}>{'.......... '}</Text>
                                                 <Text color={colors.text}>{process.env.COMPUTERNAME || process.env.HOSTNAME || 'N/A'}</Text>
                                             </Box>
 
                                             {/* Processor Count */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>Processor Count{' '}</Text>
-                                                <Text color="gray">{'........ '}</Text>
+                                                <Text color={colors.textMuted}>{'........ '}</Text>
                                                 <Text color={colors.text}>{process.env.NUMBER_OF_PROCESSORS || 'N/A'}</Text>
                                             </Box>
 
                                             {/* Node.js Version */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>Node.js Version{' '}</Text>
-                                                <Text color="gray">{'........ '}</Text>
+                                                <Text color={colors.textMuted}>{'........ '}</Text>
                                                 <Text color={colors.text}>v{process.versions.node}</Text>
                                             </Box>
 
                                             {/* V8 Version */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>V8 Version{' '}</Text>
-                                                <Text color="gray">{'...... ...... '}</Text>
+                                                <Text color={colors.textMuted}>{'...... ...... '}</Text>
                                                 <Text color={colors.text}>v{process.versions.v8}</Text>
                                             </Box>
 
                                             {/* Data Directory */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>Data Directory{' '}</Text>
-                                                <Text color="gray">{'......... '}</Text>
+                                                <Text color={colors.textMuted}>{'......... '}</Text>
                                                 {FLUXFLOW_DIR === DATA_DIR ? '' : <Text color={colors.text}>{FLUXFLOW_DIR.replaceAll(os.homedir(), '~').replaceAll('\\\\', '/').replaceAll('\\', '/')}, </Text>}
                                                 <Text color={colors.text}>{DATA_DIR.replaceAll(os.homedir(), '~').replaceAll('\\\\', '/').replaceAll('\\', '/')}</Text>
                                             </Box>
@@ -1413,14 +1413,14 @@ export default function SettingsMenu({
                                             {/* Viewport */}
                                             <Box flexDirection="row">
                                                 <Text color={colors.textDim}>Viewport{' '}</Text>
-                                                <Text color="gray">{'............... '}</Text>
+                                                <Text color={colors.textMuted}>{'............... '}</Text>
                                                 <Text color={colors.text}>{process.stdout.rows || '?'} rows × {process.stdout.columns || '?'} cols {process.stdout.columns < 90 ? '(too small width)' : ''}</Text>
                                             </Box>
 
                                             {/* Memory Load */}
                                             <Box flexDirection="row" marginBottom={0}>
                                                 <Text color={colors.textDim}>Memory Load{' '}</Text>
-                                                <Text color="gray">{'............ '}</Text>
+                                                <Text color={colors.textMuted}>{'............ '}</Text>
                                                 <Text color={colors.text}>{currentMemory}/{maxMemory} {memoryUnit}</Text>
                                             </Box>
                                     </Box>
@@ -1433,7 +1433,7 @@ export default function SettingsMenu({
                                     </Box>
                                 </>
                             ) : (
-                                <Text color="gray" italic>
+                                <Text color={colors.textMuted} italic>
                                     {CATEGORIES[selectedCategoryIndex].desc}
                                 </Text>
                             )}
@@ -1444,7 +1444,7 @@ export default function SettingsMenu({
 
             {/* Navigation Guide Footer */}
             <Box paddingX={1} marginTop={0} flexDirection="row" justifyContent="space-between">
-                <Text color="gray" italic>
+                <Text color={colors.textMuted} italic>
                     {activeColumn === 'categories'
                         ? '▲▼ Select Category • Enter/► to configure'
                         : (currentCatId === 'security'
@@ -1452,7 +1452,7 @@ export default function SettingsMenu({
                             : '▲▼ Select Option • Enter to Toggle • ◄/ESC to go back')}
                 </Text>
                 {activeColumn === 'categories' && (
-                    <Text color="gray">
+                    <Text color={colors.textMuted}>
                         {CATEGORIES[selectedCategoryIndex].desc}
                     </Text>
                 )}

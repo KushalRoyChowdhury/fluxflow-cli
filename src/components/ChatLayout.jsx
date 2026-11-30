@@ -42,8 +42,9 @@ const useStreamingText = (targetText, isStreaming, isActiveBlock) => {
     return targetText;
 };
 
-const formatThinkText = (cleaned, columns = 80) => {
+const formatThinkText = (cleaned, columns = 80, theme = 'Dark') => {
     if (!cleaned) return null;
+    const colors = getThemeColors(theme);
     const sanitized = cleaned.replaceAll('\t', '    ');
     const availableWidth = columns - 10;
     const trimmed = sanitized.trim();
@@ -51,7 +52,7 @@ const formatThinkText = (cleaned, columns = 80) => {
     if (!trimmed.includes('```')) {
         return (
             <Box width="100%" flexDirection="column">
-                <MarkdownText text={trimmed} color="#969696" columns={availableWidth} italic={true} />
+                <MarkdownText text={trimmed} color={colors.textMuted} columns={availableWidth} italic={true} theme={theme} />
             </Box>
         );
     }
@@ -68,7 +69,7 @@ const formatThinkText = (cleaned, columns = 80) => {
                     return (
                         <Box key={i} flexDirection="column" width="100%">
                             {wrappedCode.split('\n').map((line, idx) => (
-                                <Text key={idx} color="cyan">{line}</Text>
+                                <Text key={idx} color={colors.codeText || colors.text}>{line}</Text>
                             ))}
                         </Box>
                     );
@@ -81,7 +82,7 @@ const formatThinkText = (cleaned, columns = 80) => {
                     cleanPart = cleanPart.replace(/[\r\n]+$/, '');
                 }
                 if (!cleanPart) return null;
-                return <MarkdownText key={i} text={cleanPart} color="gray" columns={availableWidth} italic={true} />;
+                return <MarkdownText key={i} text={cleanPart} color={colors.textMuted} columns={availableWidth} italic={true} theme={theme} />;
             })}
         </Box>
     );
@@ -267,7 +268,7 @@ const renderLatexText = (content, key) => {
                         const isUnderline = cmd === 'underline';
                         const isMono = cmd === 'texttt';
                         return (
-                            <Text key={idx} bold={isBold} italic={isItalic} underline={isUnderline} color={isMono ? 'cyan' : undefined}>
+                            <Text key={idx} bold={isBold} italic={isItalic} underline={isUnderline} color={isMono ? (colors.codeText || colors.text) : undefined}>
                                 {inner}
                             </Text>
                         );
@@ -496,7 +497,7 @@ const MarkdownText = React.memo(({ text, color, columns = 80, italic = false, th
                 const hText = headingMatch[2];
                 result.push(
                     <Box key={i} marginTop={1} marginBottom={0} width="100%">
-                        <Text bold color={level === 1 ? 'yellow' : level === 2 ? 'magenta' : level === 3 ? (colors.info || 'cyan') : level === 4 ? 'green' : level === 5 ? 'blue' : colors.text} underline>
+                        <Text bold color={level === 1 ? 'yellow' : level === 2 ? colors.accent : level === 3 ? (colors.info || 'cyan') : level === 4 ? 'green' : level === 5 ? 'blue' : colors.text} underline>
                             {hText}
                         </Text>
                     </Box>
@@ -568,7 +569,7 @@ const DiffLine = React.memo(({ line, pairContent, parentText, columns = 80, exte
     if (isContext && cleanLine.includes('═')) {
         return (
             <Box backgroundColor={colors.codeBg} paddingX={1} width={columns}>
-                <Text color="gray">{'═'.repeat(Math.max(10, columns - 4))}</Text>
+                <Text color={colors.textMuted}>{'═'.repeat(Math.max(10, columns - 4))}</Text>
             </Box>
         );
     }
@@ -580,7 +581,7 @@ const DiffLine = React.memo(({ line, pairContent, parentText, columns = 80, exte
                 <Box width={3} flexShrink={0} />
                 <Box width={1} flexShrink={0} marginLeft={1} />
                 <Box flexGrow={1} marginLeft={1}>
-                    <Text color="gray">{wrapText(cleanLine, columns - 14)}</Text>
+                    <Text color={colors.textMuted}>{wrapText(cleanLine, columns - 14)}</Text>
                 </Box>
             </Box>
         );
@@ -957,7 +958,7 @@ export const CodeRenderer = React.memo(({ text, columns = 80, theme = 'Dark' }) 
                         {codeLines.map((line, idx) => (
                             <Box key={idx} width="100%">
                                 <Box width={gutterWidth + 2} flexShrink={0}>
-                                    <Text color="gray" dimColor>{String(idx + 1).padStart(gutterWidth, ' ')} </Text>
+                                    <Text color={colors.textMuted} dimColor>{String(idx + 1).padStart(gutterWidth, ' ')} </Text>
                                 </Box>
                                 <Box flexGrow={1}>
                                     {renderHighlightedLine(line, extension, colors.text)}
@@ -1003,7 +1004,7 @@ export const CodeRenderer = React.memo(({ text, columns = 80, theme = 'Dark' }) 
                                 width="100%"
                             >
                                 <Box>
-                                    <Text color="gray" bold>▶_ {lang.toUpperCase() || 'TEXT'}</Text>
+                                    <Text color={colors.textMuted} bold>▶_ {lang.toUpperCase() || 'TEXT'}</Text>
                                 </Box>
                                 <Box flexDirection="column" width="100%">
                                     {codeLines.map((line, idx) => {
@@ -1014,7 +1015,7 @@ export const CodeRenderer = React.memo(({ text, columns = 80, theme = 'Dark' }) 
                                                 {subLines.map((subLine, subIdx) => (
                                                     <Box key={subIdx} width="100%">
                                                         <Box width={gutterWidth + 2} flexShrink={0}>
-                                                            <Text color="gray">{subIdx === 0 ? String(idx + 1).padStart(gutterWidth, ' ') + ' ' : ' '.repeat(gutterWidth + 1)}</Text>
+                                                            <Text color={colors.textMuted}>{subIdx === 0 ? String(idx + 1).padStart(gutterWidth, ' ') + ' ' : ' '.repeat(gutterWidth + 1)}</Text>
                                                         </Box>
                                                         <Box flexGrow={1}>
                                                             {renderHighlightedLine(subLine, lang, colors.text)}
@@ -1421,7 +1422,7 @@ export const MessageItem = React.memo(({ msg, showFullThinking, columns = 80, ai
                         </Text>
                     )}
                     <Box borderStyle="single" borderLeft borderRight={false} borderTop={false} borderBottom={false} borderColor={colors.borderMuted} paddingLeft={2} paddingTop={0} paddingBottom={0} flexDirection="column" width="100%">
-                        {formatThinkText(finalContent, columns)}
+                        {formatThinkText(finalContent, columns, theme)}
                     </Box>
                 </Box>
             ) : (
@@ -1749,7 +1750,7 @@ export const BlockItem = React.memo(({ block, columns = 80, showFullThinking, ai
                     <Text> </Text>
                 </Box>
                 <Box flexDirection="row" {...borderProps}>
-                    <Text color="gray" bold>▶_ {(text || 'TEXT').toUpperCase()}</Text>
+                    <Text color={colors.textMuted} bold>▶_ {(text || 'TEXT').toUpperCase()}</Text>
                 </Box>
             </Box>
         );
@@ -1772,7 +1773,7 @@ export const BlockItem = React.memo(({ block, columns = 80, showFullThinking, ai
                         width="100%"
                     >
                         <Box width={5} flexShrink={0}>
-                            <Text color="gray" dimColor>{subIdx === 0 ? String(lineNum).padStart(4, ' ') + ' ' : '     '}</Text>
+                            <Text color={colors.textMuted} dimColor>{subIdx === 0 ? String(lineNum).padStart(4, ' ') + ' ' : '     '}</Text>
                         </Box>
                         <Box flexGrow={1}>
                             {renderHighlightedLine(subLine, lang, colors.text)}
@@ -1848,7 +1849,7 @@ export const BlockItem = React.memo(({ block, columns = 80, showFullThinking, ai
                     backgroundColor={colors.codeBg}
                 >
                     <Box width={gutterWidth + 2} flexShrink={0}>
-                        <Text color="gray" dimColor>{String(lineNum).padStart(gutterWidth, ' ')} </Text>
+                        <Text color={colors.textMuted} dimColor>{String(lineNum).padStart(gutterWidth, ' ')} </Text>
                     </Box>
                     <Box flexGrow={1} flexDirection="column">
                         {(wrappedLines || [text]).map((wl, idx) => (

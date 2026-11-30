@@ -1,15 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { Text } from 'ink';
+import { getThemeColors } from '../utils/theme.js';
 
 const GlintText = ({
     text,
-    baseColor = 'grey',
-    glintColor = 'gray',
+    theme = 'Dark',
+    baseColor,
+    glintColor,
     speed = 200,
     glintWidth = 6,
     typeSpeed = 30, // 👈 New prop! How fast it backspaces and types! ⌨️
     ...props
 }) => {
+    const colors = getThemeColors(theme);
+    const resolvedBaseColor = baseColor || colors.textMuted;
+    const resolvedGlintColor = glintColor || colors.text;
     const [position, setPosition] = useState(-glintWidth);
     const [displayedText, setDisplayedText] = useState(text);
 
@@ -56,7 +61,7 @@ const GlintText = ({
         <Text>
             {displayedText.split('').map((char, index) => {
                 const distance = Math.abs(index - position);
-                const color = (distance <= glintWidth / 2) ? glintColor : baseColor;
+                const color = (distance <= glintWidth / 2) ? resolvedGlintColor : resolvedBaseColor;
 
                 return (
                     <Text key={index} color={color} {...props}>

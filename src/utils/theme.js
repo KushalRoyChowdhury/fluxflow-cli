@@ -677,14 +677,14 @@ export const THEMES = {
         name: 'Transparent Dark',
         // Base Colors
         text: 'white',
-        textMuted: 'gray',
-        textDim: 'grey',
+        textMuted: 'white',
+        textDim: 'white',
         textInverted: 'black',
 
         // Borders
-        border: 'gray',
-        borderMuted: 'gray',
-        borderDim: 'grey',
+        border: 'white',
+        borderMuted: 'white',
+        borderDim: 'white',
 
         // Backgrounds (All transparent / undefined)
         bg: undefined,
@@ -694,14 +694,14 @@ export const THEMES = {
 
         // Input Box Colors
         inputBg: '#555555',
-        inputBorder: '#555555',
+        inputBorder: '#ffffff',
         inputText: 'white',
         inputPlaceholder: '#cccccc',
         inputPrompt: 'white',
 
         // Code & Message Component Colors
         codeBg: undefined,
-        codeBorder: 'gray',
+        codeBorder: 'white',
         userMsgBg: '#555555',
         userMsgBorder: '#555555',
         userMsgText: 'white',
@@ -731,12 +731,12 @@ export const THEMES = {
 
         // Status Indicators
         statusOn: 'white',
-        statusOff: 'gray',
+        statusOff: 'white',
 
         // Logo / Terminal ANSI Colors
         logoTextAnsi: '\x1b[1;37m',
         logoBodyAnsi: '\x1b[37m',
-        logoMutedAnsi: '\x1b[90m',
+        logoMutedAnsi: '\x1b[37m',
         logoGradient: ['#0077ff', '#ff00ff'],
         toolFeedbackAnsi: '\x1b[95m',
     },
@@ -745,14 +745,14 @@ export const THEMES = {
         name: 'Transparent Light',
         // Base Colors
         text: 'black',
-        textMuted: 'gray',
-        textDim: 'grey',
+        textMuted: 'black',
+        textDim: 'black',
         textInverted: 'white',
 
         // Borders
-        border: 'gray',
-        borderMuted: 'gray',
-        borderDim: 'grey',
+        border: 'black',
+        borderMuted: 'black',
+        borderDim: 'black',
 
         // Backgrounds (All transparent / undefined)
         bg: undefined,
@@ -762,14 +762,14 @@ export const THEMES = {
 
         // Input Box Colors
         inputBg: '#d0d0d0',
-        inputBorder: '#d0d0d0',
+        inputBorder: '#222222',
         inputText: 'black',
-        inputPlaceholder: '#555555',
+        inputPlaceholder: 'black',
         inputPrompt: 'black',
 
         // Code & Message Component Colors
         codeBg: undefined,
-        codeBorder: 'gray',
+        codeBorder: 'black',
         userMsgBg: '#d0d0d0',
         userMsgBorder: '#d0d0d0',
         userMsgText: 'black',
@@ -799,12 +799,12 @@ export const THEMES = {
 
         // Status Indicators
         statusOn: 'black',
-        statusOff: 'gray',
+        statusOff: 'black',
 
-        // Logo / Terminal ANSI Colors
-        logoTextAnsi: '\x1b[1;30m',
-        logoBodyAnsi: '\x1b[30m',
-        logoMutedAnsi: '\x1b[38;5;244m',
+        // Logo / Terminal ANSI Colors (TrueColor pure black so bold doesn't turn gray!)
+        logoTextAnsi: '\x1b[1;38;2;0;0;0m',
+        logoBodyAnsi: '\x1b[38;2;0;0;0m',
+        logoMutedAnsi: '\x1b[38;2;0;0;0m',
         logoGradient: ['#0077ff', '#ff00ff'],
         toolFeedbackAnsi: '\x1b[95m',
     },

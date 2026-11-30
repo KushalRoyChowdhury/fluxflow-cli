@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { emojiSpace } from '../utils/terminal.js';
 import { downloadWasm, isParserInstalled, deleteParser } from '../utils/parsers.js';
+import { getThemeColors } from '../utils/theme.js';
 
 const EXTENSIONS = [
     { label: 'JavaScript', file: 'tree-sitter-javascript.wasm', exts: ['js', 'jsx'] },
@@ -14,7 +15,8 @@ const EXTENSIONS = [
     { label: 'HTML', file: 'tree-sitter-html.wasm', exts: ['html'] }
 ];
 
-export default function ParserDownloadModal({ onClose }) {
+export default function ParserDownloadModal({ onClose, theme = 'Dark' }) {
+    const colors = getThemeColors(theme);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [status, setStatus] = useState({}); // { [file]: 'idle' | 'downloading' | 'ready' | 'error' }
 
@@ -62,9 +64,9 @@ export default function ParserDownloadModal({ onClose }) {
     });
 
     return (
-        <Box flexDirection="column" borderStyle="round" borderColor="gray" padding={0} width="100%">
+        <Box flexDirection="column" borderStyle="round" borderColor={colors.borderMuted} padding={0} width="100%">
             <Box paddingX={1} marginBottom={1}>
-                <Text color="white" bold>LANGUAGE PARSER MANAGER</Text>
+                <Text color={colors.text} bold>LANGUAGE PARSER MANAGER</Text>
             </Box>
 
             <Box flexDirection="column">
@@ -73,17 +75,17 @@ export default function ParserDownloadModal({ onClose }) {
                     const itemStatus = status[item.file] || 'idle';
 
                     let statusText = '[ DOWNLOAD ]';
-                    let statusColor = 'gray';
+                    let statusColor = colors.textMuted;
 
                     if (itemStatus === 'downloading') {
                         statusText = '[ DOWNLOADING... ]';
-                        statusColor = 'yellow';
+                        statusColor = colors.warning;
                     } else if (itemStatus === 'ready') {
                         statusText = '[ READY ]';
-                        statusColor = 'green';
+                        statusColor = colors.success;
                     } else if (itemStatus.startsWith('error')) {
                         statusText = `[ ${itemStatus.toUpperCase()} ]`;
-                        statusColor = 'red';
+                        statusColor = colors.danger;
                     }
 
                     const labelText = `${item.label} (${item.exts.join(', ')})`;
@@ -94,16 +96,16 @@ export default function ParserDownloadModal({ onClose }) {
                         <Box
                             key={item.file}
                             paddingX={1}
-                            backgroundColor={isSelected ? "#2a2a2a" : undefined}
+                            backgroundColor={isSelected ? (colors.highlightBg || colors.cardBg || colors.codeBg) : undefined}
                             width="100%"
                         >
                             <Box>
-                                <Text color={isSelected ? 'white' : 'grey'} bold={isSelected}>
+                                <Text color={isSelected ? colors.text : colors.textMuted} bold={isSelected}>
                                     {isSelected ? '❯ ' : '  '}{item.label} <Text dimColor>({item.exts.join(', ')})</Text>
                                 </Text>
                             </Box>
                             <Box flexGrow={1}>
-                                <Text color="gray" dimColor>{dots}</Text>
+                                <Text color={colors.textMuted} dimColor>{dots}</Text>
                             </Box>
                             <Box width={20}>
                                 <Text color={statusColor} bold>{statusText}</Text>
@@ -120,9 +122,9 @@ export default function ParserDownloadModal({ onClose }) {
                 borderLeft={false}
                 borderRight={false}
                 borderBottom={false}
-                borderColor="gray"
+                borderColor={colors.borderMuted}
             >
-                <Text color="grey" italic>↑↓ navigate • Enter download • x delete • Esc close</Text>
+                <Text color={colors.textMuted} italic>↑↓ navigate • Enter download • x delete • Esc close</Text>
             </Box>
         </Box>
     );

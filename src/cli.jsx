@@ -5,7 +5,9 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
-import { FLUXFLOW_DIR } from './utils/paths.js';
+import { FLUXFLOW_DIR, SETTINGS_FILE } from './utils/paths.js';
+import { getThemeColors } from './utils/theme.js';
+import { readAesEncryptedJson } from './utils/crypto.js';
 
 // Ensure AGENTS.md, FLUXFLOW.md and security_policy.md exist in FLUXFLOW_DIR
 try {
@@ -53,6 +55,12 @@ dotenv.config({ path: `${FLUXFLOW_DIR}/.env.fluxflow`, override: true, quiet: tr
 dotenv.config({ path: './.env.agents', override: true, quiet: true });
 dotenv.config({ path: './.env.fluxflow', override: true, quiet: true });
 process.env.NO_INS = false;
+
+let cliColors = getThemeColors('Dark');
+try {
+    const settings = readAesEncryptedJson(SETTINGS_FILE, {});
+    cliColors = getThemeColors(settings?.systemSettings?.theme || 'Dark');
+} catch (e) { }
 
 /**
  * AUTO-HEAP SCALER
@@ -313,10 +321,10 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                                     return (
                                         <Box flexDirection="column" marginY={1}>
                                             <Box marginBottom={1}>
-                                                <Text color="magenta" bold>🔧 Enter custom update command:</Text>
+                                                <Text color={cliColors.accent || cliColors.text} bold>🔧 Enter custom update command:</Text>
                                             </Box>
                                             <Box flexDirection="row">
-                                                <Text color="cyan" bold>   ❯ </Text>
+                                                <Text color={cliColors.primary || cliColors.text} bold>   ❯ </Text>
                                                 <TextInput
                                                     value={customCommand}
                                                     onChange={setCustomCommand}
@@ -324,7 +332,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                                                 />
                                             </Box>
                                             <Box marginTop={1}>
-                                                <Text color="gray" dimColor italic>   (Press Enter to confirm)</Text>
+                                                <Text color={cliColors.textMuted} dimColor italic>   (Press Enter to confirm)</Text>
                                             </Box>
                                         </Box>
                                     );
@@ -333,7 +341,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                                 return (
                                     <Box flexDirection="column" marginY={1}>
                                         <Box marginBottom={1}>
-                                            <Text color="magenta" bold>📦 Select a package manager for the update:</Text>
+                                            <Text color={cliColors.accent || cliColors.text} bold>📦 Select a package manager for the update:</Text>
                                         </Box>
                                         <SelectInput
                                             items={items}
