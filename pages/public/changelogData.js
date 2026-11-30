@@ -1,6 +1,16 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
+    "5.18.0": {
+        "note": "NOVEMBER 30",
+        "added": [
+            "Improved slash command suggestion accuracy **EVEN MORE**.."
+        ],
+        "changed": [
+            "Improved colour palate for Trasparent themes."
+        ],
+        "fixes": []
+    },
     "5.17.0": {
         "note": "NOVEMBER 29",
         "added": [
