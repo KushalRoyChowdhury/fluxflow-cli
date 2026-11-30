@@ -993,7 +993,7 @@ export default function App({ args = [] }) {
                 const envModel = process.env.SUBAGENT_MODEL ? process.env.SUBAGENT_MODEL.trim() : null;
                 const envProviderRaw = process.env.SUBAGENT_PROVIDER ? process.env.SUBAGENT_PROVIDER.trim() : null;
 
-                const ALL_PROVIDERS = ['Google', 'DeepSeek', 'OpenRouter', 'NVIDIA', 'Mistral', 'Ollama', 'InferX', 'SenseNova', 'AIHubMix', 'Poolside', '9router', 'ExpLabs', 'TokenHarbor', 'Infron', 'Numes', 'APInex', 'xKiro', 'CoArena'];
+                const ALL_PROVIDERS = ['Google', 'DeepSeek', 'OpenRouter', 'NVIDIA', 'Mistral', 'Ollama', 'InferX', 'SenseNova', 'AIHubMix', 'Poolside', '9router', 'ExpLabs', 'TokenHarbor', 'Infron', 'Numes', 'APInex', 'xKiro', 'CoArena', 'c_openai'];
                 const normalizeProvider = (pStr) => {
                     if (!pStr) return null;
                     const lower = pStr.toLowerCase();
@@ -1015,6 +1015,7 @@ export default function App({ args = [] }) {
                     if (lower === 'coarena' || lower === 'coarena_ai') return 'CoArena';
                     if (lower === 'infron') return 'Infron';
                     if (lower === 'numes') return 'Numes';
+                    if (lower === 'c_openai' || lower === 'custom_openai' || lower === 'custom (openai)' || lower === 'custom') return 'c_openai';
                     return null;
                 };
 
@@ -1052,51 +1053,62 @@ export default function App({ args = [] }) {
                 const currentTier = settings.apiTier || apiTier || 'Free';
                 const quotasObj = settings.quotas || quotas || {};
 
+                // The saved sub-agent model belongs to ITS OWN provider - never validate it
+                // against whatever provider happens to be active right now. For c_openai the
+                // same model id can exist under several endpoints, so the saved base URL is
+                // part of the identity.
+                const configuredProvider = normalizeProvider(sysSettings.SubAgentProvider) || null;
+                const configuredBaseUrl = String(sysSettings.SubAgentBaseUrl || '').trim().replace(/\/+$/, '');
+                const subAgentProviderLabel = configuredProvider === 'c_openai'
+                    ? 'Custom (OpenAI)'
+                    : (configuredProvider || currentProvider);
+
+                const modelNamesFor = (prov, tier, baseUrl) => {
+                    const list = getModels(prov, tier, prov === 'c_openai' ? (baseUrl || null) : null) || [];
+                    return list
+                        .map(m => (typeof m === 'string' ? m : (m.cmd || m.name || m.id || String(m))))
+                        .filter(Boolean);
+                };
+
                 const availableModelNamesSet = new Set();
 
-                // Add current provider models
-                const currentModelsRaw = getModels(currentProvider, currentTier) || [];
-                currentModelsRaw.forEach(m => {
-                    const name = typeof m === 'string' ? m : (m.cmd || m.name || m.id || String(m));
-                    if (name) availableModelNamesSet.add(name);
-                });
+                if (configuredProvider) {
+                    // Explicit provider saved alongside the model: trust only that provider.
+                    // Check BOTH saved tiers - the model may live in Free or Paid regardless of
+                    // which tier the provider quota currently points at.
+                    ['Free', 'Paid'].forEach(t =>
+                        modelNamesFor(configuredProvider, t, configuredBaseUrl).forEach(n => availableModelNamesSet.add(n))
+                    );
+                } else {
+                    // Legacy config with no saved provider: sub-agent follows the active provider.
+                    modelNamesFor(currentProvider, currentTier, configuredBaseUrl).forEach(n => availableModelNamesSet.add(n));
+                }
 
-                // Add models from other providers that have saved keys
-                for (const p of ALL_PROVIDERS) {
-                    try {
-                        const key = await getProviderAPIKey(p, { silent: true });
-                        if (key) {
+                // Fallback: the model may live under another provider that has a saved key.
+                if (!availableModelNamesSet.has(configuredModel)) {
+                    for (const p of ALL_PROVIDERS) {
+                        try {
+                            const key = await getProviderAPIKey(p, { silent: true });
+                            if (!key) continue;
                             const tier = quotasObj?.providerTiers?.[p] || 'Free';
-                            const pModels = getModels(p, tier) || [];
-                            pModels.forEach(m => {
-                                const name = typeof m === 'string' ? m : (m.cmd || m.name || m.id || String(m));
-                                if (name) availableModelNamesSet.add(name);
-                            });
-                        }
-                    } catch (e) { }
+                            modelNamesFor(p, tier, p === 'c_openai' ? configuredBaseUrl : null)
+                                .forEach(n => availableModelNamesSet.add(n));
+                        } catch (e) { }
+                    }
                 }
 
                 const isModelAvailable = availableModelNamesSet.has(configuredModel);
 
-                if (envModel) {
-                    if (envModel !== configuredModel) {
-                        setMessages(prev => {
-                            setCompletedIndex(prev.length + 1);
-                            return [...prev, {
-                                id: 'subagent-model-env-' + Date.now(),
-                                role: 'system',
-                                text: 'Current Seleted Sub-Agent model is not available in this provider. Using model from ENV unless changed.',
-                                isMeta: true
-                            }];
-                        });
-                    }
-                } else if (!isModelAvailable) {
+                if (!isModelAvailable) {
+                    const envNote = envModel
+                        ? ' (SUBAGENT_MODEL is only used when Sub-Agent Model is set to ENV)'
+                        : '';
                     setMessages(prev => {
                         setCompletedIndex(prev.length + 1);
                         return [...prev, {
                             id: 'subagent-model-err-' + Date.now(),
                             role: 'system',
-                            text: 'Current Seleted Sub-Agent model is not available in this provider. Using Default until changed',
+                            text: `[SUBAGENT CONFIG] Selected Sub-Agent model "${configuredModel}" was not found in ${subAgentProviderLabel}. Using Default until changed.${envNote}`,
                             isMeta: true
                         }];
                     });
