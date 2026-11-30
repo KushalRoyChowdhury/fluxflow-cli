@@ -1,7 +1,7 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
-    "5.18.0": {
+    "5.18.1": {
         "note": "NOVEMBER 30",
         "added": [
             "Improved slash command suggestion accuracy **EVEN MORE**.."
@@ -9,7 +9,9 @@ export const changelogData = {
         "changed": [
             "Improved colour palate for Trasparent themes."
         ],
-        "fixes": []
+        "fixes": [
+            "Fixed a bug where subagent's selected model validation was failing at startup."
+        ]
     },
     "5.17.0": {
         "note": "NOVEMBER 29",
