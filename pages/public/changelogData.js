@@ -4,7 +4,7 @@ export const changelogData = {
     "5.17.0": {
         "note": "NOVEMBER 29",
         "added": [
-            "Improved slash command intelligent & natural language suggestion accuracy."
+            "Improved slash command's natural language suggestions accuracy."
         ],
         "changed": [],
         "fixes": []
