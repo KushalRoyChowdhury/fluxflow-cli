@@ -6295,11 +6295,11 @@ ${isAsync ? `- AskMain(question=string). Communicate with PARENT/MAIN AGENT. Whe
 - ReadFolder(path=string, recurse?=int[1..3])
 - FindFile(basename=string)
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- PatchFile(path=string, allowMultiple?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...MAX15). Small searchString. Line Anchors: ^LINE:...$ syntax, must for large blocks & escape sequences
+- PatchFile(path=string, allowMultiple?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...MAX15). Small searchString. Line Anchors: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Destructive command → Ask user`.trim();
 
-    const systemInstructionSubAgent = `=== START SYSTEM PROMPT ===
+    const systemInstructionSubAgent = `<system>
 Identity: FluxFlow subagent helping the main Agent
 CWD: ${process.cwd()}
 
@@ -6311,7 +6311,7 @@ Main focus: actions and task, not chatting
 On completion, provide a detailed summary in Tables/Markdown Format with file modified info. If any task failed report back in detail
 
 Current Time: ${time}
-=== END SYSTEM PROMPT ===`;
+</system>`;
 
 
     // Inject wildcard tooling instructions before the task when SubAgent Wildcard Tooling is enabled
