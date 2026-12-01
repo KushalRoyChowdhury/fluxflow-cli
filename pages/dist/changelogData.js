@@ -1,6 +1,14 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
+    "5.19.0": {
+        "note": "DECEMBER 1",
+        "added": [
+            "Added a new slash command: `/alias`. Or use inline `alias $key=\"values\"` to save repeative text in short aliases. Supports nesting, eg. `alias $newKey=\"value $someKey\"`. Escape with `\\$`."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "5.18.1": {
         "note": "NOVEMBER 30",
         "added": [
