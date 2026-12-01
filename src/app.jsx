@@ -3168,7 +3168,7 @@ export default function App({ args = [] }) {
                 return [...prev, {
                     id: 'resume-lock-' + Date.now(),
                     role: 'system',
-                    text: `✦ RESTRICTED\n⠀⠀\x1b[2m└─\x1b[22m This chat was in \x1b[33m${resumePathLock}\x1b[39m.\n⠀⠀\x1b[2m└─\x1b[22m Start a new chat for this workspace (\x1b[36m/new\x1b[39m) to send prompts.\n⠀`,
+                    text: `✦ RESTRICTED\n⠀⠀\x1b[2m└─\x1b[22m This chat was in \x1b[33m${resumePathLock.replaceAll('\\', '/').replace(`${os.homedir().replaceAll('\\', '/')}/`, '~/')}\x1b[39m.\n⠀⠀\x1b[2m└─\x1b[22m Start a new chat for this workspace (\x1b[36m/new\x1b[39m) to send prompts.\n⠀`,
                     isMeta: true
                 }];
             });
@@ -8542,7 +8542,7 @@ export default function App({ args = [] }) {
                                                 {input === '' && (
                                                     <Box position="absolute" paddingLeft={0}>
                                                         {resumePathLock ? (
-                                                            <Text color={colors.warning || 'yellow'} bold>{`  ⚠ This chat was in ${resumePathLock}. Start a new chat for this workspace (/new).`}</Text>
+                                                            <Text color={colors.warning || 'yellow'} bold>{`  ⚠ This chat was in ${resumePathLock.replaceAll('\\', '/').replace(`${os.homedir().replaceAll('\\', '/')}/`, '~/')}. Start a new chat for this workspace (/new).`}</Text>
                                                         ) : activeCommand && !isTerminalFocused ? (
                                                             <Text color="yellow">{isTerminalWaitingForInput ? "  Terminal is waiting for user input. Press TAB to interact" : "  Press TAB to interact with terminal..."}</Text>
                                                         ) : activeCommand && isTerminalFocused ? (
