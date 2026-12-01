@@ -1282,6 +1282,7 @@ export const MessageItem = React.memo(({ msg, showFullThinking, columns = 80, ai
         const commandList = [
             { cmd: '/quit', desc: 'Exit and shutdown Flux' },
             { cmd: '/kill', desc: 'Kill a process by PID or list active processes' },
+            { cmd: '/alias', desc: 'Manage command aliases (list/add/remove)' },
             { cmd: '/help', desc: 'Show all available commands' },
     
             { cmd: '/truncate', desc: 'Truncate tool results in chat history' },

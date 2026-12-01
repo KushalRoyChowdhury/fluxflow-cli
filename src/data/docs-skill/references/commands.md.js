@@ -7,6 +7,7 @@ Trigger in chat via /command
 * /quit → Exit and shutdown FluxFlow
 * /kill pid → Kill a process by PID or show active process tree under current session
 * /help → Show help menu & actions
+* /alias list | add "$name" "text" | remove "$name" → Manage chat aliases stored in .aliasrc (use "$name" mid-text to expand)
 * /new → Start a new chat for the current workspace (alias: /clear)
 * /chats → List stored chat sessions
 * /resume → Switch to previous session

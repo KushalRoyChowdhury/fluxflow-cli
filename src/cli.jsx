@@ -195,6 +195,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
   /quit                                    Exit and shutdown Flux
   /kill [pid]                              Kill a process by PID or list active processes
   /help                                    Show help menu
+  /alias <list|add|remove>                 Manage command aliases (list/add/remove)
   /new                                     Start a new chat (alias: /clear)
   /resume                                  Load previous session
 
@@ -494,7 +495,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                 }
 
                 isCodeReview = isReviewFlag;
-                const codeReviewPrompt = isCodeReview ? "\nIf see typo/severe issue, output brief headsup, issue + optional fix above message. Include file name and line ranges with format file:start..end. Dont nitpick small things. If nothing severe just commit msg no headsup" : '';
+                const codeReviewPrompt = isCodeReview ? "\nIf see typo/severe issue, output brief headsup, issue + optional fix above message. Include file name and line ranges with format file:start..end. Dont nitpick small things. If nothing severe just commit msg no headsup. Mention no file/line in commit msg itself" : '';
 
                 promptText = `Git Staged Diff:\n${diffOutput}\n---\n\nWrite as conventional, title + bullet description style commit msg. No markdown, emojis, fluff\nTypes: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert.${codeReviewPrompt}${extraContext}`;
             } catch (err) {

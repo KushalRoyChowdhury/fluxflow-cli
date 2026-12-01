@@ -57,6 +57,7 @@ import { isBridgeConnected, initBridge, sendStatus, registerBridgeRejectionListe
 import GlintText from './components/GlintText.jsx';
 import { loadedFilesCount, getLoadedFilesSummary, globalSkills, localSkills, normalizeBaseUrl } from './utils/prompts.js';
 import { getProcessTree } from './utils/process.js';
+import { parseAliasCommand, saveAlias, expandAliases, loadAliases, invalidateAliasCache, listAliases, removeAlias } from './utils/aliases.js';
 
 
 const shouldClearValue = (val) => {
@@ -3087,6 +3088,7 @@ export default function App({ args = [] }) {
         { cmd: '/truncate', desc: 'Truncate tool results in chat history', keyword: 'prune trim shrink compact compress context token memory output clear clean' },
         { cmd: '/settings', desc: 'Configure system preferences', keyword: 'config option setup toggle parameter env default customize' },
         { cmd: '/skill', desc: 'Generate new skills with natural language', keyword: 'create edit build workflow prompt automation capability global project', subs: [{ cmd: 'create', desc: '/skill --(project|global) "describe"' }, { cmd: 'edit', desc: '/skill --skill-name "describe"' }] },
+        { cmd: '/alias', desc: 'Manage command aliases', keyword: 'alias shortcut rename shorthand variable substitution', subs: [{ cmd: 'list' }, { cmd: 'add' }, { cmd: 'remove' }] },
         { cmd: '/revert', desc: 'Revert codebase back to a checkpoint', keyword: 'undo rollback restore snapshot recovery git reset discard' },
         { cmd: '/theme', desc: 'Customize UI color theme', keyword: 'dark light palette appearance github transparent style skin' },
         { cmd: '/chats', desc: 'List all chat sessions', keyword: 'history saved past browse' },
@@ -3149,7 +3151,7 @@ export default function App({ args = [] }) {
         }
 
         // 3. Final Scrub: Strip terminal ghosts and manual breaks
-        const absoluteClean = normalizedValue
+        let absoluteClean = normalizedValue
             .replace(/\\\s*\n/g, '\n')
             .split(/\r?\n/)
             .map(l => l.replace(/\\$/, ''))
@@ -3158,7 +3160,82 @@ export default function App({ args = [] }) {
         // Prevent sending empty or whitespace-only prompts
         if (!absoluteClean.trim()) return;
 
-        // [RESUME WORKSPACE LOCK] Chat belongs to a different workspace. Only '/'
+        // Record prompt history (in-memory) — moved up so early-return commands (/alias etc.) get recorded too
+        if (!isProgrammatic) {
+            try {
+                const h = promptHistoryRef.current;
+                if (h[h.length - 1] !== absoluteClean) h.push(absoluteClean);
+                if (h.length > 200) h.shift();
+                setHistoryCursor(-1);
+                historyDraftRef.current = '';
+            } catch (e) { }
+        }
+
+        // [ALIAS ENGINE] Save syntax: alias $name = "text" (flexible spacing/quotes)
+        const aliasCmd = parseAliasCommand(absoluteClean);
+        if (aliasCmd) {
+            setInput('');
+            if (!aliasCmd.name || aliasCmd.value === undefined || aliasCmd.value === '') {
+                setMessages(prev => {
+                    setCompletedIndex(prev.length + 1);
+                    return [...prev, { id: 'alias-err-' + Date.now(), role: 'system', text: `\u2726 ERROR\u000A⠀⠀\u001b[2m└─\u001b[22m Invalid alias. Usage: alias $name = "text"\u000A⠀`, isMeta: true }];
+                });
+                return;
+            }
+            invalidateAliasCache();
+            const ok = saveAlias(aliasCmd.name, aliasCmd.value);
+            setMessages(prev => {
+                setCompletedIndex(prev.length + 1);
+                return [...prev, { id: 'alias-' + Date.now(), role: 'system', text: ok ? `\u2726 ALIAS SAVED\u000A⠀⠀\u001b[2m└─\u001b[22m $${aliasCmd.name} \u2192 "${aliasCmd.value}"\u000A⠀` : `\u2726 ERROR\u000A⠀⠀\u001b[2m└─\u001b[22m Failed writing to ~/.fluxflow/.aliasrc\u000A⠀`, isMeta: true }];
+            });
+            return;
+        }
+
+        // [ALIAS EXPANSION] Replace $knownAlias tokens mid-text; unknown $words stay untouched
+        if (absoluteClean.includes('$') && loadAliases().size > 0) {
+            absoluteClean = expandAliases(absoluteClean);
+            if (!absoluteClean.trim()) return;
+        }
+
+
+        // [/alias COMMAND] list | add | remove — manages ~/.fluxflow/.aliasrc
+        if (/^\/alias(\s|$)/.test(absoluteClean.trim())) {
+            setInput('');
+            const sys = (t) => {
+                setMessages(prev => {
+                    setCompletedIndex(prev.length + 1);
+                    return [...prev, { id: 'alias-' + Date.now(), role: 'system', text: t, isMeta: true }];
+                });
+            };
+            invalidateAliasCache();
+            const aliasArgs = absoluteClean.trim().slice(6).trim(); // everything after '/alias'
+            let mAlias, msgAlias;
+
+            if (/^list(\s|$)/.test(aliasArgs) || aliasArgs === '') {
+                const all = listAliases();
+                const rows = all.map(([n, v]) => `⠀⠀\x1b[2m└─\x1b[22m \x1b[33m$${n}\x1b[39m = "\x1b[36m${v}\x1b[39m"`);
+                sys(`✦ ALIASES (${all.length})\u000A${rows.join('\u000A') || '⠀⠀\x1b[2m└─\x1b[22m No aliases saved yet. Try: /alias add "name" "text"'}\u000A⠀`);
+                return;
+            }
+
+            if ((mAlias = aliasArgs.match(/^add[ ]+\"?[$]\"?([A-Za-z_][A-Za-z0-9_-]*)\"?[ ]+\"([^\"]*)\"$/))) {
+                const okAliasAdd = saveAlias(mAlias[1], mAlias[2]);
+                sys(okAliasAdd ? `\u2726 ALIAS SAVED\u000A⠀⠀\x1b[2m└─\x1b[22m \x1b[33m$${mAlias[1]}\x1b[39m \u2192 "${mAlias[2]}"\u000A⠀` : `\u2726 ERROR\u000A⠀⠀\x1b[2m└─\x1b[22m Failed writing to ~/.fluxflow/.aliasrc\u000A⠀`);
+                return;
+            }
+
+            if ((mAlias = aliasArgs.match(/^remove[ ]+\"?[$]?\"?([A-Za-z_][A-Za-z0-9_-]*)\"?$/))) {
+                const okAliasRm = removeAlias(mAlias[1]);
+                sys(okAliasRm ? `\u2726 ALIAS REMOVED\u000A⠀⠀\x1b[2m└─\x1b[22m \x1b[33m$${mAlias[1]}\x1b[39m\u000A⠀` : `\u2726 ERROR\u000A⠀⠀\x1b[2m└─\x1b[22m No alias named \x1b[33m$${mAlias[1]}\x1b[39m found\u000A⠀`);
+                return;
+            }
+
+            msgAlias = `\u2726 USAGE\u000A⠀⠀\x1b[2m└─\x1b[22m /alias list\u000A⠀⠀\x1b[2m└─\x1b[22m /alias add "$name" "text"\u000A⠀⠀\x1b[2m└─\x1b[22m /alias remove "$name"\u000A⠀`;
+            sys(msgAlias);
+            return;
+        }
+
+        // [RESUME WORKSPACE LOCK] Chat belongs to a different workspace. Only '/
         // commands (e.g. /new to start fresh) may be sent; prompts are rejected
         // BEFORE they reach the messages array or the model.
         if (resumePathLock && !absoluteClean.trim().startsWith('/')) {
@@ -3175,16 +3252,7 @@ export default function App({ args = [] }) {
             return;
         }
 
-        // Record prompt history (in-memory). Skip programmatic submits.
-        if (!isProgrammatic) {
-            try {
-                const h = promptHistoryRef.current;
-                if (h[h.length - 1] !== absoluteClean) h.push(absoluteClean);
-                if (h.length > 200) h.shift();
-                setHistoryCursor(-1);
-                historyDraftRef.current = '';
-            } catch (e) { }
-        }
+
 
         if (isProcessing) {
             // STEERING HINT ENGINE
@@ -6168,10 +6236,22 @@ export default function App({ args = [] }) {
 
             return sortByMatchPriority(currentList, query);
         }
+       // File Autocomplete Support
+       const parts = input.split(' ');
+       const lastPart = parts[parts.length - 1];
 
-        // File Autocomplete Support
-        const parts = input.split(' ');
-        const lastPart = parts[parts.length - 1];
+       // Alias ($word) Autocomplete — mirrors '/' and '@' behavior
+       // Suppressed while defining an alias: previous token is 'alias' or '/alias' (add)
+       const prevPart = parts[parts.length - 2]?.toLowerCase() || '';
+       const isAliasDef = /^(alias|\/alias(\s+add)?)$/.test(prevPart);
+       if (lastPart && lastPart.startsWith('$') && !lastPart.startsWith('\\$') && !isAliasDef && !isFilePickerDismissed) {
+           const query = lastPart.slice(1).toLowerCase();
+           const matches = listAliases().filter(([n, v]) => n.toLowerCase().includes(query));
+           return matches.map(([n, v]) => ({
+               cmd: '$' + n,
+               desc: v
+           }));
+       }
 
         // Also trigger on escaped @ (\@) while keeping the escape character preserved
         const isEscapedAt = lastPart && lastPart.startsWith('\\@');
@@ -8441,9 +8521,9 @@ export default function App({ args = [] }) {
 
                                         {/* Look at the shine! (≧∇≦)/ */}
                                         <GlintText
-                                                text={statusText.trim().length > 40 && !statusText.toLowerCase().includes('trying') ? `${statusText.trim().slice(0, 40)}...` : statusText.trim()}
-                                                theme={systemSettings.theme}
-                                                baseColor={colors.textExclusive || colors.text}
+                                            text={statusText.trim().length > 40 && !statusText.toLowerCase().includes('trying') ? `${statusText.trim().slice(0, 40)}...` : statusText.trim()}
+                                            theme={systemSettings.theme}
+                                            baseColor={colors.textExclusive || colors.text}
                                             glintColor={colors.textMutedExclusive || colors.textMuted}
                                             // baseColor="#B5B8D9"
                                             // glintColor="#D4DEE7"
@@ -8507,9 +8587,9 @@ export default function App({ args = [] }) {
                                 })()}
 
                                 <GlintText
-                                                    text={path.basename(activeModel) || (activeModel.length > 1 ? activeModel : 'Use \'/model model-id\' to select model')}
-                                                    theme={systemSettings.theme}
-                                                    baseColor={colors.text}
+                                    text={path.basename(activeModel) || (activeModel.length > 1 ? activeModel : 'Use \'/model model-id\' to select model')}
+                                    theme={systemSettings.theme}
+                                    baseColor={colors.text}
                                     glintColor={colors.textMuted}
                                     glintWidth={3}
                                     speed={80}
@@ -8813,6 +8893,7 @@ export default function App({ args = [] }) {
 
                             const visible = suggestions.slice(startIdx, startIdx + windowSize);
                             const remaining = suggestions.length - (startIdx + visible.length);
+                            const isAliasSug = input.trim().split(' ').pop()?.startsWith('$');
                             const isFileSug = suggestions[0]?.cmd?.startsWith("@") || suggestions[0]?.cmd?.startsWith("\\@");
                             const isModelSug = input.startsWith("/model");
                             const isKillSug = input.startsWith("/kill");
@@ -8831,7 +8912,7 @@ export default function App({ args = [] }) {
                                     <Box paddingX={1} marginBottom={0} justifyContent="space-between" width="100%">
                                         <Box flexDirection="row">
                                             <Text color={colors.primary || colors.text} bold>
-                                                {isFileSug ? "WORKSPACE FILES" : isModelSug ? "SAVED MODELS" : isKillSug ? "ACTIVE PROCESSES" : isThinkingSug ? "THINKING LEVELS" : "COMMANDS"}
+                                                {isFileSug ? "WORKSPACE FILES" : isAliasSug ? "ALIASES" : isModelSug ? "SAVED MODELS" : isKillSug ? "ACTIVE PROCESSES" : isThinkingSug ? "THINKING LEVELS" : "COMMANDS"}
                                             </Text>
                                             <Text color={colors.textMuted}> ({totalCount})</Text>
                                         </Box>

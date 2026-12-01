@@ -85,6 +85,8 @@ try {
 }
 
 export const DATA_DIR = externalDir || FLUXFLOW_DIR;
+// Command alias map (fancy .aliasrc vibes): name = value, one per line
+export const ALIAS_FILE = path.join(FLUXFLOW_DIR, '.aliasrc');
 
 // Sub-Coordinates
 export const LOGS_DIR = path.join(DATA_DIR, 'logs');
