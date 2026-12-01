@@ -52,6 +52,7 @@ Trigger in chat via /command
 * /stats → Session token usage telemetry
 * /usage → Open graphical browser analytics dashboard
 * /memory → View or Migrate old memories to new system
+* /alias add|remove|list → save frequently used slash commands/texts. Inline format 'alias $key="value"'
 
 ## Documentation & Updates
 * /docs → Online documentation
