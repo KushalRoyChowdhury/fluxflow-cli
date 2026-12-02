@@ -1,6 +1,14 @@
 export const stableVersions = ["999.999.999"]
 
 export const changelogData = {
+    "5.20.0": {
+        "note": "DECEMBER 2",
+        "added": [],
+        "changed": [
+            "Optimized the initial dependency download to reduce download by ~450MB on most devices."
+        ],
+        "fixes": []
+    },
     "5.19.0": {
         "note": "DECEMBER 1",
         "added": [
