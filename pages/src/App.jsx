@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import DocLayout from './components/DocLayout'
 
@@ -15,22 +15,20 @@ const Parser = lazy(() => import('./pages/Parser'))
 
 function App() {
     return (
-        <Suspense fallback={<div className="page-loading">Loading…</div>}>
-            <Routes>
-                <Route element={<DocLayout />}>
-                    <Route index element={<Introduction />} />
-                    <Route path="getting-started" element={<GettingStarted />} />
-                    <Route path="startup-args" element={<StartupArgs />} />
-                    <Route path="app-commands" element={<AppCommands />} />
-                    <Route path="models" element={<StableModels />} />
-                    <Route path="api-keys" element={<ApiKeys />} />
-                    <Route path="architecture" element={<Architecture />} />
-                    <Route path="tools" element={<Tools />} />
-                    <Route path="parser" element={<Parser />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                </Route>
-            </Routes>
-        </Suspense>
+        <Routes>
+            <Route element={<DocLayout />}>
+                <Route index element={<Introduction />} />
+                <Route path="getting-started" element={<GettingStarted />} />
+                <Route path="startup-args" element={<StartupArgs />} />
+                <Route path="app-commands" element={<AppCommands />} />
+                <Route path="models" element={<StableModels />} />
+                <Route path="api-keys" element={<ApiKeys />} />
+                <Route path="architecture" element={<Architecture />} />
+                <Route path="tools" element={<Tools />} />
+                <Route path="parser" element={<Parser />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+        </Routes>
     )
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { useOutlet, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { DocProvider } from './DocContext'
@@ -44,7 +44,9 @@ export default function DocLayout() {
                     <div className="flex-1 flex justify-center">
                         <main className="flex-1 min-w-0 py-12 px-6 md:px-12 lg:px-16 max-w-4xl">
                             <AnimatePresence mode="wait" initial={false}>
-                                {outlet && React.cloneElement(outlet, { key: location.pathname })}
+                                <Suspense fallback={<div className="page-loading">Loading…</div>}>
+                                    {outlet && React.cloneElement(outlet, { key: location.pathname })}
+                                </Suspense>
                             </AnimatePresence>
                         </main>
                         <div className="hidden xl:block w-64 shrink-0 self-start sticky top-0">
