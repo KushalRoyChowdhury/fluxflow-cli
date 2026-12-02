@@ -634,19 +634,21 @@
         // Thanks to Gemini CLI. (つ╥﹏╥)つ JUNE 18.
         // Logging Off...
         // ...hopefully no bugs now... phew..
-        import { stableVersions, changelogData } from './changelogData.js';
+        import { stableVersions, changelogData } from '/changelogData.js';
         // Store original URL to restore before refresh
         const ORIGINAL_URL = window.location.href;
         const MASK_PATH = "changelog.html";
 
-        document.addEventListener('DOMContentLoaded', () => {
-            // Plain-text keyword search: /changelog/?search=keyword
-            // Not for humans — renders matching versions as raw text and stops.
-            if (renderSearchResult()) return;
+        // Module scripts run after DOM parse, but our top-level declarations
+        // (e.g. _requestedVersion) aren't initialized until the module body
+        // finishes — and DOMContentLoaded may already have fired by then.
+        // Defer init until after module evaluation.
+        setTimeout(() => {
+            if (renderSearchResult()) /* plain-text search mode */ return;
             setupModalEvents();
             // Renders the grid — or just the deep-linked card, see openVersionFromUrl()
             openVersionFromUrl();
-        });
+        }, 0);
 
         // ==========================================
         // PLAIN-TEXT KEYWORD SEARCH (agent-facing)
