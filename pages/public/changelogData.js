@@ -23,7 +23,7 @@ export const changelogData = {
             "Improved slash command suggestion accuracy **EVEN MORE**.."
         ],
         "changed": [
-            "Improved colour palate for Trasparent themes."
+            "Improved colour palette for transparent themes."
         ],
         "fixes": [
             "Fixed a bug where subagent's selected model validation was failing at startup."
