@@ -88,3 +88,9 @@ body {
 .prose img {
     @apply rounded-2xl shadow-2xl my-10 border border-slate-100 dark:border-white/10;
 }
+
+/* Suspense fallback while a lazily-loaded page chunk downloads */
+.page-loading {
+    @apply flex items-center justify-center min-h-[60vh] w-full
+        text-slate-400 dark:text-slate-500 text-sm font-medium tracking-wide;
+}
