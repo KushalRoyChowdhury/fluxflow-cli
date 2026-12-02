@@ -322,14 +322,14 @@ export const ControlledMultilineInput = ({
 
                 rendered.push(
                     <Text key={i}>
-                        <Text color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>{left}</Text>
+                        <Text color={isPlaceholder ? 'magenta' : undefined}>{left}</Text>
                         <Text {...cStyle}>{charAtCursor}</Text>
-                        <Text color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>{right}</Text>
+                        <Text color={isPlaceholder ? 'magenta' : undefined}>{right}</Text>
                     </Text>
                 );
             } else {
                 rendered.push(
-                    <Text key={i} color={isPlaceholder ? (colors.inputPlaceholder || colors.textMuted) : undefined}>
+                    <Text key={i} color={isPlaceholder ? 'magenta' : undefined}>
                         {part}
                     </Text>
                 );
