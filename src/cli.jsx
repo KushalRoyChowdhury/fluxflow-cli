@@ -192,44 +192,46 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
 
         if (isHelpCommands) {
             console.log(`FluxFlow Chat /Commands:
-  /quit                                    Exit and shutdown Flux
-  /kill [pid]                              Kill a process by PID or list active processes
-  /help                                    Show help menu
-  /alias <list|add|remove>                 Manage command aliases (list/add/remove)
-  /new                                     Start a new chat (alias: /clear)
-  /resume                                  Load previous session
-
-  /truncate                                Truncate tool results in chat history
-  /revert                                  Revert codebase back to a checkpoint
-  /save                                    Force save current chat
-  /export [chat|logs]                      Export chat session or system error logs
-  /chats                                   List all chat sessions
-  /btw <question>                          Send raw inquiry to the agent mid-turn
-  /image setup key <default|custom>        Configure image API key strategy
-  /budget                                  Set or View budget limits
-  /mode <flux|flow>                        Toggle Flux/Flow modes
-  /thinking <level> [flags]                Set reasoning depth; /thinking -h for flags
-                                           -b/--bypass, -f/--force, -r/--raw, -m/--map <t>
-  /model <model_id> [flags]                Switch/manage models; /model -h for flags
-                                           -s/--save, -v/--vision, -df/--default, -rm/--remove,
-                                           -rn/-mv/--rename, -p/--price, -r/--raw
-                                           Clusters Unix-style: -sv = -s -v
-  /wildcard-tooling                        Use if the model lacks Tooling Capability
-  /wildercard-tooling                      Extended version of /wildcard-tooling
-  /provider                                Select AI Provider
-  /settings                                Configure system preferences
-  /theme                                   Customize UI color theme
-  /key                                     Manage API keys
-  /memory <view|migrate>                   Manage agent memory or migrate to AGENTS.md
-  /stats                                   Show session usage
-  /usage                                   Open graphical token analytics dashboard in browser
-  /reset                                   Wipe all project data
-  /about                                   Project info & credits
-  /changelog                               View latest updates
-  /docs                                    View documentation
-  /fluxflow init                           Create FluxFlow.md template
-  /update check                            Check for new version
-  /update latest                           Install latest release`);
+/new                                     Start a new chat (alias: /clear)
+/quit                                    Exit and shutdown Flux
+/thinking <level> [flags]                Set reasoning depth; /thinking -h for flags
+                                             -b/--bypass, -f/--force, -r/--raw, -m/--map <t>
+/model <model_id> [flags]                Switch/manage models; /model -h for flags
+                                             -s/--save, -v/--vision, -df/--default, -rm/--remove,
+                                             -rn/-mv/--rename, -p/--price, -r/--raw
+                                             Clusters Unix-style: -sv = -s -v
+/key                                     Manage API keys
+/budget                                  Set or View budget limits
+/provider                                Select AI Provider
+/stats                                   Show session usage
+/usage                                   Open graphical token analytics dashboard in browser
+/resume                                  Load previous session
+/truncate                                Truncate tool results in chat history
+/settings                                Configure system preferences
+/skill <create|edit>                     Generate new skills with natural language
+/alias <list|add|remove>                 Manage command aliases (list/add/remove)
+/revert                                  Revert codebase back to a checkpoint
+/theme                                   Customize UI color theme
+/chats                                   List all chat sessions
+/export [chat|logs]                      Export chat session or system error logs
+/save                                    Force save current chat
+/btw <question>                          Send raw inquiry to the agent mid-turn
+/files                                   List loaded instruction and skill files
+/target                                  Show current provider and model
+/kill [pid]                              Kill a process by PID or list active processes
+/display <primary|secondary>             Select Active Display (Computer Use)
+/update check                            Check for new version
+/update latest                           Install latest release
+/changelog                               View latest updates
+/docs                                    View documentation
+/fluxflow init                           Create FluxFlow.md template
+/wildcard-tooling                        Use if the model lacks Tooling Capability
+/about                                   Project info & credits
+/mode <flux|flow>                        Toggle Flux/Flow modes
+/move                                    Move playground directory to original CWD/playground-export
+/memory <view|migrate>                   Manage agent memory or migrate to AGENTS.md
+/reset                                   Wipe all project data
+/help                                    Show help menu`);
             process.exit(0);
         }
 

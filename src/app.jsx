@@ -1346,7 +1346,6 @@ export default function App({ args = [] }) {
     const [showFullThinking, setShowFullThinking] = useState(false);
     const [activeModel, setActiveModel] = useState(getDefaultModel('Google', 'Free') || 'gemma-4-31b-it');
     const [wildcardTooling, setWildcardTooling] = useState(false);
-    const [wildercardTooling, setWildercardTooling] = useState(false);
     const [janitorModel, setJanitorModel] = useState(getFallbackValue('gemma_janitor_fallback_google') || 'gemma-4-26b-a4b-it');
     const [isInitializing, setIsInitializing] = useState(true);
     const [installingDepsStatus, setInstallingDepsStatus] = useState(null);
@@ -1566,10 +1565,9 @@ export default function App({ args = [] }) {
     const originalMemoryRef = useRef(true);
 
     useEffect(() => {
-        if (wildcardTooling || wildercardTooling) {
-            setMessages(m => { setCompletedIndex(m.length + 1); return [...m, { id: Date.now(), role: 'system', text: `✦ Wild${wildercardTooling ? 'er' : ''}Card Tooling:\n⠀⠀\x1b[2m└─\x1b[22m Status: Disabled.\n⠀`, isMeta: true }]; });
+        if (wildcardTooling) {
+            setMessages(m => { setCompletedIndex(m.length + 1); return [...m, { id: Date.now(), role: 'system', text: `✦ Wildcard Tooling:\n⠀⠀\x1b[2m└─\x1b[22m Status: Disabled.\n⠀`, isMeta: true }]; });
             setWildcardTooling(false);
-            setWildercardTooling(false);
         }
         if (process.env.forcedReasoning === 'true') {
             setMessages(m => { setCompletedIndex(m.length + 1); return [...m, { id: `${Date.now()}-forced`, role: 'system', text: `✦ Forced Reasoning:\n⠀⠀\x1b[2m└─\x1b[22m Status: Disabled.\n⠀`, isMeta: true }]; });
@@ -4297,14 +4295,6 @@ export default function App({ args = [] }) {
                     });
                     break;
                 }
-                case '/wildercard-tooling': {
-                    setWildercardTooling(prev => {
-                        const next = !prev;
-                        setMessages(m => { setCompletedIndex(m.length + 1); return [...m, { id: Date.now(), role: 'system', text: `✦ Wildercard Tooling:\n⠀⠀\x1b[2m└─\x1b[22m Status: ${next ? 'Enabled' : 'Disabled'}\n⠀`, isMeta: true }]; });
-                        return next;
-                    });
-                    break;
-                }
                 case '/settings': {
                     setActiveView('settings');
                     break;
@@ -5157,7 +5147,6 @@ export default function App({ args = [] }) {
                             apiKey,
                             apiTier,
                             wildcardTooling,
-                            wildercardTooling,
                             cols: terminalSize.columns - 6,
                             rows: 30,
                             onTokenChunk: (chunkText, wordCount) => {

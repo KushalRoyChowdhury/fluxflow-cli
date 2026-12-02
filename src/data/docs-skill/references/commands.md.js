@@ -39,7 +39,6 @@ Trigger in chat via /command
 
 * /provider → Switch AI provider
 * /wildcard-tooling → Tool compatibility mode for non-tooling models
-* /wildercard-tooling → Extended version of /wildcard-tooling
 * /key → Manage saved API keys (10-slot array per provider)
   - /key list --provider <name> → Show slots 1-10 (active marked); no --provider value = all-providers summary
   - /key add <key> --index <n> --url <endpoint> | /key new → Add a key (alias: new)

@@ -86,13 +86,13 @@ try {
 
 export const DATA_DIR = externalDir || FLUXFLOW_DIR;
 // Command alias map (fancy .aliasrc vibes): name = value, one per line
-export const ALIAS_FILE = path.join(FLUXFLOW_DIR, '.aliasrc');
 
 // Sub-Coordinates
 export const LOGS_DIR = path.join(DATA_DIR, 'logs');
 export const SECRET_DIR = path.join(DATA_DIR, 'secret');
 
 // File Targets
+export const ALIAS_FILE = path.join(SECRET_DIR, '.aliasrc');
 export const HISTORY_FILE = path.join(SECRET_DIR, 'history.json');
 export const HISTORY_DIR = path.join(SECRET_DIR, 'history');
 export const USAGE_FILE_OLD = path.join(FLUXFLOW_DIR, 'usage.json');
