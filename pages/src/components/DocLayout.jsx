@@ -43,11 +43,11 @@ export default function DocLayout() {
                     <MobileNav />
                     <div className="flex-1 flex justify-center">
                         <main className="flex-1 min-w-0 py-12 px-6 md:px-12 lg:px-16 max-w-4xl">
-                            <AnimatePresence mode="wait" initial={false}>
-                                <Suspense fallback={<div className="page-loading">Loading…</div>}>
+                            <Suspense fallback={<div className="page-loading">Loading…</div>}>
+                                <AnimatePresence mode="wait" initial={false}>
                                     {outlet && React.cloneElement(outlet, { key: location.pathname })}
-                                </Suspense>
-                            </AnimatePresence>
+                                </AnimatePresence>
+                            </Suspense>
                         </main>
                         <div className="hidden xl:block w-64 shrink-0 self-start sticky top-0">
                             <RightNav />

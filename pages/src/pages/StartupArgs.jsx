@@ -150,7 +150,7 @@ fluxflow -cR                           # same as: -c -R`}</code></pre>
                 </li>
                 <li>
                     <strong><code>--update check latest</code></strong><br />
-                    Display the latest vere on npm.
+                    Display the latest version on npm.
                 </li>
                 <li>
                     <strong><code>--update latest</code></strong><br />
