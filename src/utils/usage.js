@@ -250,6 +250,26 @@ const todayFile = () => {
  * Fire-and-forget: never throws, never blocks the chat loop.
  * @param {{provider:string, model:string, prompt:number, cached:number, output:number, reasoning?:number}} d
  */
+/**
+ * Normalizes a raw model identifier down to the actual model id.
+ * - Handles `user@model-id` style prefixes (e.g. `randomcryptononsense@model-id`) -> `model-id`
+ * - Handles provider/route suffix junk: `org/model123/free` -> `model123` (the sneaky `/free` case)
+ * - Falls back to basename for plain `provider/model-id` strings
+ */
+export const normalizeModelId = (model) => {
+    if (!model || typeof model !== 'string') return model;
+    let m = model.trim();
+    if (!m) return m;
+    // Strip `anything@` prefix, keep the last @-separated segment
+    if (m.includes('@')) m = m.split('@').pop().trim();
+    // Drop trailing route tags like `/free` (sneaky suffix that would win a naive basename)
+    const parts = m.split('/').filter(Boolean);
+    while (parts.length > 1 && /^(free|paid|preview|beta)$/i.test(parts[parts.length - 1])) {
+        parts.pop();
+    }
+    return parts.length ? parts[parts.length - 1] : m;
+};
+
 export const recordTimedUsage = async (d) => {
     try {
         await fs.ensureDir(USAGE_FILE_TIMED);
@@ -267,7 +287,7 @@ export const recordTimedUsage = async (d) => {
         const entry = {
             time: new Date().toISOString(),
             provider: resolvedProv || 'unknown',
-            model: d.model || 'unknown',
+            model: normalizeModelId(d.model) || 'unknown',
             input: rawInput,
             cached: rawCached,
             output: rawOutput,
@@ -284,7 +304,7 @@ export const recordTimedUsage = async (d) => {
 
         // Forward cost to daily usage.json if cost > 0
         if (costCalc.cost > 0) {
-            await addToUsage('cost', costCalc.cost, d.provider, d.model);
+            await addToUsage('cost', costCalc.cost, d.provider, normalizeModelId(d.model));
         }
 
         // Throttled trim so the log stays strictly bounded
@@ -565,6 +585,7 @@ export const recordCodeChange = async ({ added = 0, removed = 0, file = '' } = {
  */
 export const addToUsage = async (key, amount, provider, model) => {
     provider = await resolveProvider(provider);
+    model = normalizeModelId(model);
     if (key === 'linesAdded') {
         runtimeSession.linesAdded += amount;
     } else if (key === 'linesRemoved') {

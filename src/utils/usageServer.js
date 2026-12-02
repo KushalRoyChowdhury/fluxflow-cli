@@ -1100,9 +1100,21 @@ function generateDashboardHtml() {
         let customEndDate = null;
 
         function getModelBaseName(modelStr) {
-            if (!modelStr || typeof modelStr !== 'string') return modelStr || '';
-            const slashIdx = Math.max(modelStr.lastIndexOf('/'), modelStr.lastIndexOf(String.fromCharCode(92)));
-            return slashIdx !== -1 ? modelStr.slice(slashIdx + 1) : modelStr;
+                    if (!modelStr || typeof modelStr !== 'string') return modelStr || '';
+                    let m = modelStr;
+                    // Strip @ prefix: randomcryptononsense@model-id -> model-id
+                    const atIdx = m.lastIndexOf('@');
+                    if (atIdx !== -1) m = m.slice(atIdx + 1);
+                    // Basename: last slash or backslash wins
+                    const slashIdx = Math.max(m.lastIndexOf('/'), m.lastIndexOf(String.fromCharCode(92)));
+if (slashIdx !== -1) m = m.slice(slashIdx + 1);
+// Sneaky suffix guard: model123/free must show model123, not free
+if (m.toLowerCase() === 'free' && slashIdx !== -1) {
+    const pre = modelStr.slice(0, slashIdx);
+    const preSlash = Math.max(pre.lastIndexOf('/'), pre.lastIndexOf(String.fromCharCode(92)));
+    m = preSlash !== -1 ? pre.slice(preSlash + 1) : pre;
+}
+return m || modelStr;
         }
 
         function formatNumber(num) {
