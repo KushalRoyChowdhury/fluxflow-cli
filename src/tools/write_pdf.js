@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import { PDFDocument } from 'pdf-lib';
 import { parseArgs } from '../utils/arg_parser.js';
 import { RevertManager } from '../utils/revert.js';
-import { getPuppeteerConfig } from '../utils/puppeteer_helper.js';
+import { getPuppeteerConfig, getInstallCommand } from '../utils/puppeteer_helper.js';
 
 /**
  * Write PDF Tool (Stable Puppeteer Version)
@@ -21,6 +21,11 @@ export const write_pdf = async (args) => {
     if (!targetPath) return 'ERROR: Missing "path" argument for write_pdf.';
     if (!content) return 'ERROR: Missing "content" (HTML/CSS) for write_pdf.';
 
+    // PDF rendering REQUIRES a real browser — no curl can save us here.
+    if (!getPuppeteerConfig().executablePath) {
+        return `ERROR: No usable installed browser found (cache empty, no system Chrome/Edge/Firefox). WritePDF requires a real browser for rendering.\nTo install the exact expected version, run: ${getInstallCommand()}`;
+    }
+
     const absolutePath = path.resolve(process.cwd(), targetPath);
     let browser = null;
 
@@ -34,6 +39,7 @@ export const write_pdf = async (args) => {
         // Launch the bundled Chromium
         const pptrConfig = getPuppeteerConfig();
         browser = await puppeteer.launch({
+            ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
             headless: true,
             executablePath: pptrConfig.executablePath || undefined,
             args: [

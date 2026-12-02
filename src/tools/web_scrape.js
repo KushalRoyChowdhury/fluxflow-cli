@@ -1,9 +1,12 @@
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import puppeteer from 'puppeteer';
+const execFileAsync = promisify(execFile);
 import fs from 'fs';
 import path from 'path';
 import TurndownService from 'turndown';
 import { LOGS_DIR } from '../utils/paths.js';
-import { getPuppeteerConfig } from '../utils/puppeteer_helper.js';
+import { getPuppeteerConfig, getNoBrowserNote, getInstallCommand } from '../utils/puppeteer_helper.js';
 import { gfm } from 'turndown-plugin-gfm';
 
 /**
@@ -27,12 +30,27 @@ export const web_scrape = async (args) => {
     const maxRetries = 3;
     let lastError = null;
 
+    // No browser anywhere? Degrade to curl for raw, non-hydrated HTML.
+    if (!getPuppeteerConfig().executablePath) {
+        try {
+            const { stdout: html } = await execFileAsync(
+                'curl',
+                ['-sL', '-A', `Mozilla/5.0 (Windows NT 10.0; Win64; x64)`, url.replace(/"/g, '')],
+                { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: 30000 }
+            );
+            return `${getNoBrowserNote()}\n\nRaw HTML (curl fallback, NO JS hydration) from [${url}]:\n\n${html.substring(0, 50000)}`;
+        } catch (curlErr) {
+            return `${getNoBrowserNote()}\n\nERROR: curl fallback also failed: ${curlErr.message}\nTo enable JS-rendered scraping, run: ${getInstallCommand()}`;
+        }
+    }
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let browser = null;
         try {
             // 1. Launch Browser with stealth args and custom/resolved executablePath
             const pptrConfig = getPuppeteerConfig();
             browser = await puppeteer.launch({
+                ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
                 headless: true,
                 executablePath: pptrConfig.executablePath || undefined,
                 args: [

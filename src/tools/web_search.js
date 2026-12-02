@@ -1,9 +1,12 @@
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import puppeteer from 'puppeteer';
+const execFileAsync = promisify(execFile);
 import { parseArgs } from '../utils/arg_parser.js';
 import fs from 'fs';
 import path from 'path';
 import { LOGS_DIR } from '../utils/paths.js';
-import { getPuppeteerConfig } from '../utils/puppeteer_helper.js';
+import { getPuppeteerConfig, getNoBrowserNote, getInstallCommand } from '../utils/puppeteer_helper.js';
 
 /**
  * Advanced Web Search Tool (Puppeteer Powered)
@@ -15,6 +18,40 @@ export const web_search = async (argsString) => {
 
     const maxRetries = 3;
     let lastError = null;
+
+    // No browser anywhere (cache + system)? Degrade to curl instead of dying.
+    if (!getPuppeteerConfig().executablePath) {
+        try {
+            const { stdout: html } = await execFileAsync(
+                'curl',
+                ['-sL', '-A', `Mozilla/5.0 (Windows NT 10.0; Win64; x64)`, `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`],
+                { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, timeout: 30000 }
+            );
+            const results = [];
+            const decodeEntities = (s) => s
+                .replace(/&amp;/g, '&')
+                .replace(/&quot;/g, '"')
+                .replace(/&#x27;/g, "'")
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .trim();
+            const re = /<a rel="nofollow" class="result__a" href="([^"]+)">([\s\S]*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+            let m;
+            while ((m = re.exec(html)) !== null && results.length < limit) {
+                let u = m[1];
+                if (u.includes('uddg=')) u = decodeURIComponent(u.split('uddg=')[1].split('&')[0]);
+                const title = decodeEntities(m[2].replace(/<[^>]+>/g, ''));
+                const snippet = decodeEntities(m[3].replace(/<[^>]+>/g, ''));
+                results.push(`${results.length + 1}. ${title}\nSource: ${u}\nSnippet: ${snippet}`);
+            }
+            if (results.length > 0) {
+                return `${getNoBrowserNote()}\n\nSearch results for [${query}] (curl fallback):\n\n${results.join('\n\n')}`;
+            }
+            return `${getNoBrowserNote()}\n\nERROR: curl fallback returned no results for [${query}].\nTo enable full JS-rendered search, run: ${getInstallCommand()}`;
+        } catch (curlErr) {
+            return `${getNoBrowserNote()}\n\nERROR: curl fallback also failed: ${curlErr.message}\nTo enable full JS-rendered search, run: ${getInstallCommand()}`;
+        }
+    }
 
     if (aiMode) {
         const aiPrompt = `Query: ${query}
@@ -39,6 +76,7 @@ Sources:
             try {
                 const pptrConfig = getPuppeteerConfig();
                 browser = await puppeteer.launch({
+                    ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
                     headless: true,
                     executablePath: pptrConfig.executablePath || undefined,
                     args: [
@@ -208,6 +246,7 @@ Sources:
             // 1. Launch Browser with stealth args and custom/resolved executablePath
             const pptrConfig = getPuppeteerConfig();
             browser = await puppeteer.launch({
+                ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
                 headless: true,
                 executablePath: pptrConfig.executablePath || undefined,
                 args: [
