@@ -6056,7 +6056,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Model produced malformed tool call`)}\n` };
                     } else {
                         yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Loop Detected`)}\n` };
-                        modifiedHistory.push({ role: 'user', text: `<system> ${isStutteringLoop && !isThinkingLoop ? `Stuttering Detected by Internal System. Re-calibrate your response & proceed.` : `${isThinkingLoop ? ' Over Thinking' : ' Loop'} Detected by Internal System${isThinkingLoop ? ' for current Effort Level' : ''}. ${isThinkingLoop ? 'If you have planned the task, prioritize execution/output' : 'If you have finished your task provide a simple summary and end'}`} </system>` });
+                        modifiedHistory.push({ role: 'user', text: `<system> ${isStutteringLoop && !isThinkingLoop ? `Stuttering Detected by Internal System. Re-calibrate your response & proceed.` : `${isThinkingLoop ? 'Thinking Budget exceeded for current Effort Level' : ''}. ${isThinkingLoop ? 'If you have planned the task, prioritize execution/output' : 'Failed to execute few actions. Try again with proper syntax. [action:ActionName(...)]'}`} </system>` });
                     }
                     isThinkingLoop = false;
                     isStutteringLoop = false;
