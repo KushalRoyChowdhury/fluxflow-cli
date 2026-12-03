@@ -6225,22 +6225,22 @@ export default function App({ args = [] }) {
 
             return sortByMatchPriority(currentList, query);
         }
-       // File Autocomplete Support
-       const parts = input.split(' ');
-       const lastPart = parts[parts.length - 1];
+        // File Autocomplete Support
+        const parts = input.split(' ');
+        const lastPart = parts[parts.length - 1];
 
-       // Alias ($word) Autocomplete — mirrors '/' and '@' behavior
-       // Suppressed while defining an alias: previous token is 'alias' or '/alias' (add)
-       const prevPart = parts[parts.length - 2]?.toLowerCase() || '';
-       const isAliasDef = /^(alias|\/alias(\s+add)?)$/.test(prevPart);
-       if (lastPart && lastPart.startsWith('$') && !lastPart.startsWith('\\$') && !isAliasDef && !isFilePickerDismissed) {
-           const query = lastPart.slice(1).toLowerCase();
-           const matches = listAliases().filter(([n, v]) => n.toLowerCase().includes(query));
-           return matches.map(([n, v]) => ({
-               cmd: '$' + n,
-               desc: v
-           }));
-       }
+        // Alias ($word) Autocomplete — mirrors '/' and '@' behavior
+        // Suppressed while defining an alias: previous token is 'alias' or '/alias' (add)
+        const prevPart = parts[parts.length - 2]?.toLowerCase() || '';
+        const isAliasDef = /^(alias|\/alias(\s+add)?)$/.test(prevPart);
+        if (lastPart && lastPart.startsWith('$') && !lastPart.startsWith('\\$') && !isAliasDef && !isFilePickerDismissed) {
+            const query = lastPart.slice(1).toLowerCase();
+            const matches = listAliases().filter(([n, v]) => n.toLowerCase().includes(query));
+            return matches.map(([n, v]) => ({
+                cmd: '$' + n,
+                desc: v
+            }));
+        }
 
         // Also trigger on escaped @ (\@) while keeping the escape character preserved
         const isEscapedAt = lastPart && lastPart.startsWith('\\@');
@@ -8576,7 +8576,19 @@ export default function App({ args = [] }) {
                                 })()}
 
                                 <GlintText
-                                    text={path.basename(activeModel) || (activeModel.length > 1 ? activeModel : 'Use \'/model model-id\' to select model')}
+                                    text={(() => {
+                                        const raw = String(activeModel || '').trim();
+                                        if (!raw || raw.length <= 1) return 'Use \'/model model-id\' to select model';
+                                        // Provider nonsense guard: 'free', 'default', 'none', etc.
+                                        if (/^(free|default|none|auto|n\/a|null)$/i.test(raw)) return 'Use \'/model model-id\' to select model';
+                                        // 'longnonsense@model-id' → show clean 'model-id'
+                                        const atIdx = raw.lastIndexOf('@');
+                                        if (atIdx !== -1) {
+                                            const idPart = raw.slice(atIdx + 1).trim();
+                                            if (idPart.length > 1) return idPart;
+                                        }
+                                        return path.basename(raw) || raw;
+                                    })()}
                                     theme={systemSettings.theme}
                                     baseColor={colors.text}
                                     glintColor={colors.textMuted}
