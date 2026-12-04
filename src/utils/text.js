@@ -364,39 +364,65 @@ export const applyPatches = (content, patches, options = {}) => {
     };
 
     const adjustIndentation = (newText, originalMatch, leadingContext = '') => {
-        if (!newText || originalMatch === undefined) return newText;
+        if (!newText || typeof originalMatch !== 'string') return newText;
 
-        // Detect whether the file uses tabs (preserve char style)
-        const usesTabs = /^\t/m.test(originalMatch);
-        const indentChar = usesTabs ? '\t' : ' ';
+        const detectEol = (s) => (s.includes('\r\n') ? '\r\n' : s.includes('\r') ? '\r' : '\n');
+        const eol = /\r\n|\r|\n/.test(originalMatch) ? detectEol(originalMatch) : detectEol(newText);
+        const splitLines = (s) => s.split(/\r\n|\r|\n/);
+        const leadingWs = (l) => /^[ \t]*/.exec(l)[0];
+        const firstNonEmpty = (text) => splitLines(text).find(l => l.trim() !== '') ?? '';
+        const minIndent = (text) => {
+            const indents = splitLines(text).filter(l => l.trim() !== '').map(leadingWs);
+            if (!indents.length) return '';
+            return indents.reduce((a, b) => {
+                let i = 0;
+                while (i < a.length && i < b.length && a[i] === b[i]) i++;
+                return a.slice(0, i);
+            });
+        };
 
-        // Anchor: align new content so its first non-empty line matches
-        // the indent level of the first non-empty line of the original match.
-        // This avoids GCD-based style detection which collapses on large files
-        // with mixed nesting depths (e.g. GCD(4,6,8) = 2, not 4).
-        const firstNonEmpty = (text) => text.split('\n').find(l => l.trim() !== '') ?? '';
-        const origFirstIndent = firstNonEmpty(originalMatch).match(/^\s*/)[0].length;
-        const newFirstIndent = firstNonEmpty(newText).match(/^\s*/)[0].length;
+        const ctxLastLine = splitLines(leadingContext ?? '').pop();
+        const ctxHasOnlyWs = ctxLastLine !== '' && ctxLastLine.trim() === '';
+        const origLines = splitLines(originalMatch);
+        const origFirstLineHasContent = origLines[0].trim() !== '';
 
-        // Raw character delta: positive = need to add indent, negative = need to remove
-        const delta = origFirstIndent - newFirstIndent;
+        const origBase = minIndent(originalMatch);
+        const baseIndent = ctxHasOnlyWs && origFirstLineHasContent
+            ? ctxLastLine + minIndent(originalMatch)
+            : origBase || (ctxHasOnlyWs ? ctxLastLine : '');
 
-        // How many chars the leadingContext already contributes at the insertion point
-        const leadingLen = (leadingContext.match(/^\s*/) || [''])[0].length;
+        const line0Indent = ctxHasOnlyWs
+            ? (origFirstLineHasContent ? leadingWs(origLines[0]) : '')
+            : (origFirstLineHasContent ? leadingWs(origLines[0]) : baseIndent);
 
-        const newLines = newText.split('\n');
+        const newLines = splitLines(newText);
+        let llmBase = leadingWs(firstNonEmpty(newText));
+        if (llmBase === '' && newLines.length > 1) {
+            // A single indent step is at most 4 spaces; larger restMin after an
+            // unindented first line indicates line 0 was stripped of its base indent.
+            const MAX_SINGLE_INDENT_WIDTH = 4;
+            const restMin = minIndent(newLines.slice(1).join('\n'));
+            if (restMin.length > MAX_SINGLE_INDENT_WIDTH) llmBase = restMin;
+        }
+
         return newLines.map((line, i) => {
-            if (line.trim() === '' && i !== 0) return '';
+            if (line.trim() === '') return '';
 
-            const currentIndent = line.match(/^\s*/)[0].length;
-            let targetIndent = Math.max(0, currentIndent + delta);
+            const ws = leadingWs(line);
+            let rest;
+            if (ws.startsWith(llmBase)) {
+                rest = ws.slice(llmBase.length);
+            } else if (llmBase.startsWith(ws)) {
+                rest = '';
+            } else {
+                // Mixed tabs/spaces are not interchangeable character counts.
+                // Preserve unrelated indentation instead of shifting the whole block.
+                rest = ws;
+            }
 
-            // First line: the leadingContext is already in the file before our text,
-            // so subtract it to avoid double-indenting.
-            if (i === 0) targetIndent = Math.max(0, targetIndent - leadingLen);
-
-            return indentChar.repeat(targetIndent) + line.trimStart();
-        }).join('\n');
+            const indent = i === 0 ? line0Indent : baseIndent;
+            return indent + rest + line.slice(ws.length);
+        }).join(eol);
     };
 
     // Pre-match all patches in the original content
@@ -417,7 +443,7 @@ export const applyPatches = (content, patches, options = {}) => {
         }
 
         // --- LINE-ANCHORED PATCH SUPPORT (^LINE:startLine..endLine$ or ^LINE:startLine-endLine$) ---
-    if (/^\^line:/i.test(rawReplace) && rawReplace.endsWith('$')) { // case-insensitive: ^LINE: / ^line: both valid
+        if (/^\^line:/i.test(rawReplace) && rawReplace.endsWith('$')) { // case-insensitive: ^LINE: / ^line: both valid
             const body = rawReplace.slice(6, -1).trim();
             const parts = body.includes('..') ? body.split('..') : body.split('-');
             const startLine = parseInt(parts[0]);
@@ -464,9 +490,11 @@ export const applyPatches = (content, patches, options = {}) => {
         const exactPattern = content_to_replace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         let matchRegex = null;
 
+        let fuzzyMatch = false;
         if (content_to_replace !== '' && currentFileContent.includes(content_to_replace)) {
             matchRegex = new RegExp(exactPattern, 'g');
         } else {
+            fuzzyMatch = true;
             const fuzzyLines = content_to_replace.split('\n').map(line => line.trim()).filter(line => line.length > 0)
                 .map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'));
 
@@ -482,6 +510,7 @@ export const applyPatches = (content, patches, options = {}) => {
         if (matches.length === 0 && content_to_replace !== '') {
             const escapeFuzzyRegex = buildEscapeFuzzyRegex(content_to_replace);
             if (escapeFuzzyRegex) {
+                fuzzyMatch = true;
                 matches = [...currentFileContent.matchAll(escapeFuzzyRegex)];
             }
         }
@@ -496,11 +525,27 @@ export const applyPatches = (content, patches, options = {}) => {
         }
 
         for (const matchItem of matches) {
+            let startPos = matchItem.index;
+            let firstMatchContent = matchItem[0];
+            if (fuzzyMatch) {
+                // Fuzzy regexes mangle indentation (\s* eats real newlines/
+                // leading ws), so the adjuster gets fabricated context. Re-slice
+                // the match from the FILE so indentation is real. Snap startPos
+                // back to line start ONLY when the skipped prefix is pure
+                // whitespace — never eat real code on the same line.
+                const lineStart = currentFileContent.lastIndexOf('\n', startPos) + 1;
+                const prefix = currentFileContent.slice(lineStart, startPos);
+                if (/^\s*$/.test(prefix) && prefix.length > 0) startPos = lineStart;
+                // Span must reach the ORIGINAL match end — snapping start back
+                // extends the span by the same prefix length.
+                const matchEnd = matchItem.index + firstMatchContent.length;
+                firstMatchContent = currentFileContent.slice(startPos, matchEnd);
+            }
             patchMatches.push({
                 index: i,
                 success: true,
-                startPos: matchItem.index,
-                firstMatchContent: matchItem[0],
+                startPos,
+                firstMatchContent,
                 content_to_add
             });
         }
