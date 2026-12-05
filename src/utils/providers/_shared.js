@@ -76,10 +76,30 @@ export const extractSseLines = (buffer) => {
     const lines = [];
     for (const rLine of rawLines) {
         if (rLine.includes('data: ')) {
-            const parts = rLine.split(/(?=data: )/);
-            for (const p of parts) {
-                if (p.trim()) lines.push(p);
+            // Split concatenated `data: ` events only outside JSON strings at brace/bracket depth 0.
+            let inString = false;
+            let escaped = false;
+            let depth = 0;
+            let start = 0;
+            for (let i = 0; i < rLine.length; i++) {
+                const ch = rLine[i];
+                if (escaped) { escaped = false; continue; }
+                if (inString) {
+                    if (ch === '\\') escaped = true;
+                    else if (ch === '"') inString = false;
+                    continue;
+                }
+                if (ch === '"') inString = true;
+                else if (ch === '{' || ch === '[') depth++;
+                else if (ch === '}' || ch === ']') depth = Math.max(0, depth - 1);
+                else if (depth === 0 && i > start && rLine.startsWith('data: ', i)) {
+                    const part = rLine.slice(start, i);
+                    if (part.trim()) lines.push(part);
+                    start = i;
+                }
             }
+            const tail = rLine.slice(start);
+            if (tail.trim()) lines.push(tail);
         } else if (rLine.trim()) {
             lines.push(rLine);
         }
