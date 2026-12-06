@@ -9,8 +9,9 @@ const MAX_TURNS = 15; // Maximum turns before auto-closing daemon
 /**
  * Starts the standalone in-memory session daemon (called in daemon mode).
  */
-export function runSessionDaemon(parentPid = null, port = DEFAULT_PORT) {
+export function runSessionDaemon(parentPid = null, port = DEFAULT_PORT, idleTimeoutMs = IDLE_TIMEOUT_MS) {
     let conversationHistory = [];
+    let currentIdleTimeoutMs = (typeof idleTimeoutMs === 'number' && idleTimeoutMs > 0) ? idleTimeoutMs : IDLE_TIMEOUT_MS;
     let idleTimer = null;
     let parentCheckInterval = null;
 
@@ -18,7 +19,7 @@ export function runSessionDaemon(parentPid = null, port = DEFAULT_PORT) {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
             shutdown();
-        }, IDLE_TIMEOUT_MS);
+        }, currentIdleTimeoutMs);
     };
 
     const shutdown = () => {
@@ -59,6 +60,10 @@ export function runSessionDaemon(parentPid = null, port = DEFAULT_PORT) {
             req.on('end', () => {
                 try {
                     const parsed = JSON.parse(body || '{}');
+                    if (typeof parsed.idleTimeoutMs === 'number' && parsed.idleTimeoutMs > 0) {
+                        currentIdleTimeoutMs = parsed.idleTimeoutMs;
+                        resetIdleTimer();
+                    }
                     if (Array.isArray(parsed.history)) {
                         conversationHistory = parsed.history;
                     } else if (parsed.user && parsed.assistant) {
@@ -153,13 +158,17 @@ export async function getPromptSessionHistory(port = DEFAULT_PORT) {
 /**
  * Client-side helper: Appends user prompt & assistant response to in-memory session.
  */
-export async function savePromptSessionHistory(userText, assistantText, port = DEFAULT_PORT) {
+export async function savePromptSessionHistory(userText, assistantText, port = DEFAULT_PORT, idleTimeoutMs = null) {
     try {
-        await ensureSessionDaemonRunning(port);
+        await ensureSessionDaemonRunning(port, idleTimeoutMs);
+        const payload = { user: userText, assistant: assistantText };
+        if (typeof idleTimeoutMs === 'number' && idleTimeoutMs > 0) {
+            payload.idleTimeoutMs = idleTimeoutMs;
+        }
         await fetch(`http://127.0.0.1:${port}/history`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user: userText, assistant: assistantText }),
+            body: JSON.stringify(payload),
             signal: AbortSignal.timeout(1000)
         });
     } catch {
@@ -170,7 +179,7 @@ export async function savePromptSessionHistory(userText, assistantText, port = D
 /**
  * Ensures the memory session daemon is alive in the background; spawns detached if needed.
  */
-export async function ensureSessionDaemonRunning(port = DEFAULT_PORT) {
+export async function ensureSessionDaemonRunning(port = DEFAULT_PORT, idleTimeoutMs = null) {
     try {
         const res = await fetch(`http://127.0.0.1:${port}/history`, {
             signal: AbortSignal.timeout(400)
@@ -183,11 +192,15 @@ export async function ensureSessionDaemonRunning(port = DEFAULT_PORT) {
     try {
         const currentFilePath = fileURLToPath(import.meta.url);
         // Note: Do not bind to ephemeral node/pnpm runner process PID. The idle timeout (10m) handles auto-cleanup safely.
-        const child = spawn(process.execPath, [
+        const workerArgs = [
             currentFilePath,
             '--daemon-worker',
             `--port=${port}`
-        ], {
+        ];
+        if (typeof idleTimeoutMs === 'number' && idleTimeoutMs > 0) {
+            workerArgs.push(`--idle-timeout=${idleTimeoutMs}`);
+        }
+        const child = spawn(process.execPath, workerArgs, {
             detached: true,
             stdio: 'ignore',
             windowsHide: true
@@ -217,5 +230,7 @@ if (process.argv.includes('--daemon-worker')) {
     const parentPid = parentPidArg ? parseInt(parentPidArg.split('=')[1], 10) : null;
     const portArg = process.argv.find(a => a.startsWith('--port='));
     const port = portArg ? parseInt(portArg.split('=')[1], 10) : DEFAULT_PORT;
-    runSessionDaemon(parentPid, port);
+    const idleTimeoutArg = process.argv.find(a => a.startsWith('--idle-timeout='));
+    const idleTimeoutMs = idleTimeoutArg ? parseInt(idleTimeoutArg.split('=')[1], 10) : IDLE_TIMEOUT_MS;
+    runSessionDaemon(parentPid, port, idleTimeoutMs);
 }

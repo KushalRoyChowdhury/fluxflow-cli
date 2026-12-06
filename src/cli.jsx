@@ -176,6 +176,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
   -r, --run <command>                      Execute shell command and pass output as context to -p/--prompt
   -R, --review                             Enable code review with -c/--commit
                                            (standalone, no clustering; combine: -pc, -cp)
+  -P, --persist [hours]                    Persist -p session for 1hr (default) or <hours>hr instead of 10m
   -v, --version                            Show installed version
   --help                                   Show this help menu
   --help commands                          Show available /commands
@@ -457,22 +458,40 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
 
     // 3.5 ONE-SHOT PROMPT: -p/--prompt or --commit_8f4a2b9c -> non-TUI, custom system instruction, no loop
     // Added standard --commit to support direct terminal commit generation without IDE lockout with 4bit hash
-    // Unix-style clusters for p/c/R/n: -pc == -p -c, -cp == -c -p, -cR == -c -R, -Rc == -R -c, -cn == -c -n.
+    // Unix-style clusters for p/c/R/n/P: -pc == -p -c, -cp == -c -p, -cR == -c -R, -Rc == -R -c, -cn == -c -n, -Pn == -P -n.
     // -r (--run) takes a command argument and is not clustered.
     for (let i = 0; i < args.length; i++) {
-        if (/^-[pcRn]{2,}$/.test(args[i])) {
+        if (/^-[pcRnP]{2,}$/.test(args[i])) {
             args.splice(i, 1, ...args[i].slice(1).split('').map(c => `-${c}`));
             i--;
         }
     }
+    const persistIdx = args.findIndex(a => a === '-P' || a === '--persist');
+    let persistHours = null;
+    let persistArgIdx = -1;
+    if (persistIdx !== -1) {
+        const nextArg = args[persistIdx + 1];
+        if (nextArg && /^\d+(\.\d+)?$/.test(nextArg) && Number(nextArg) > 0) {
+            persistHours = Number(nextArg);
+            persistArgIdx = persistIdx + 1;
+        } else {
+            persistHours = 1;
+        }
+    }
     const isCommitFlag = args.includes('--commit_8f4a2b9c') || args.includes('--commit') || args.includes('-c');
     const isReviewFlag = args.includes('--review') || args.includes('-R');
+    const effectivePersistHours = persistHours ?? (isCommitFlag ? 1 : null);
+    const persistIdleTimeoutMs = effectivePersistHours ? Math.round(effectivePersistHours * 60 * 60 * 1000) : null;
     const promptIdx = args.findIndex(a => a === '-p' || a === '--prompt');
     if (promptIdx !== -1 || isCommitFlag || isReviewFlag) {
         const isNewChat = args.includes('--new') || args.includes('-n');
         // Find the prompt text (the first non-flag argument after -p/--prompt)
         const postPromptArgs = promptIdx !== -1
-            ? args.slice(promptIdx + 1).filter(a => a !== '-n' && a !== '--new' && a !== '-c' && a !== '--commit' && a !== '--commit_8f4a2b9c' && a !== '-R' && a !== '--review')
+            ? args.slice(promptIdx + 1).filter((a, idx) => {
+                const absIdx = promptIdx + 1 + idx;
+                if (absIdx === persistArgIdx) return false;
+                return a !== '-n' && a !== '--new' && a !== '-c' && a !== '--commit' && a !== '--commit_8f4a2b9c' && a !== '-R' && a !== '--review' && a !== '-P' && a !== '--persist';
+            })
             : [];
         let promptText = postPromptArgs[0];
 
@@ -728,9 +747,9 @@ Context:
             }
             process.stdout.write(outputText + `\n${!isRaw ? '\n' : ''}`);
 
-            // Persist conversation temporarily into memory daemon (with 10 min idle auto-shutdown)
+            // Persist conversation temporarily into memory daemon (10 min default, or custom via -P/--persist)
             if (responseText) {
-                await savePromptSessionHistory(promptText, responseText);
+                await savePromptSessionHistory(promptText, responseText, undefined, persistIdleTimeoutMs);
             }
         } catch (err) {
             console.error(`[ERROR] Prompt request failed: ${err.message.trim()}\n\n`);

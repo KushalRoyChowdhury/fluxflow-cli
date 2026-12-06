@@ -122,9 +122,13 @@ export default function StartupArgs() {
                     <strong><code>-C, --continue</code></strong><br />
                     Resume the last headless (<code>-p</code>) conversation in interactive TUI mode.
                 </li>
+                <li>
+                    <strong><code>-P, --persist [hours]</code></strong><br />
+                    Persist the <code>-p</code> session daemon for 1 hour (default) or <code>&lt;hours&gt;</code> hours instead of the default 10 minutes.
+                </li>
             </ul>
             <p>
-                Single-letter short flags (<code>p</code>, <code>c</code>, <code>R</code>, <code>n</code>) can be combined into Unix-style clusters:
+                Single-letter short flags (<code>p</code>, <code>c</code>, <code>R</code>, <code>n</code>, <code>P</code>) can be combined into Unix-style clusters:
             </p>
             <pre><code>{`fluxflow -pc "focus on auth"           # same as: -p -c
 fluxflow -cpnR                         # same as: -c -p -n -R
