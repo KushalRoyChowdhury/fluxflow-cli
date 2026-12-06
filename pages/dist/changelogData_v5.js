@@ -1,10 +1,10 @@
 export const changelogData_v5 = {
     "5.21.1": {
-        "note": "DECEMBER 6",
+        "note": "DECEMBER 6. Update Recommended.",
         "added": [],
         "changed": [],
         "fixes": [
-            "Fixed a bug with streaming handler. *Update Recomended.*",
+            "Fixed a bug with SSE stream handler.",
             "Fixed a rare case deadlock."
         ]
     },
