@@ -12,7 +12,7 @@ import { resolvePathWithTilde } from '../utils/paths.js';
  * Replaces a specific block of text with new content.
  */
 export const update_file = async (args, context = {}) => {
-    const parsed = parseArgs(args, ['path', 'allowMultiple', 'searchContent*', 'replaceContent*', 'newContent*']);
+    const parsed = parseArgs(args, ['path', 'replaceAll', 'searchContent*', 'replaceContent*', 'newContent*']);
     let targetPath = parsed.path;
 
     if (!targetPath) return 'ERROR: Missing "path" argument for PatchFile.';
@@ -20,17 +20,25 @@ export const update_file = async (args, context = {}) => {
     const { resolvedPath, isTildeResolved } = resolvePathWithTilde(targetPath);
     targetPath = resolvedPath;
 
+    // Normalize unindexed base searchContent/newContent to searchContent1/newContent1
+    if (parsed.searchContent !== undefined && parsed.searchContent1 === undefined) {
+        parsed.searchContent1 = parsed.searchContent;
+    }
+    if (parsed.newContent !== undefined && parsed.newContent1 === undefined) {
+        parsed.newContent1 = parsed.newContent;
+    }
+
     // Extract replacement pairs using shared utility
-    const { patchPairs, allowMultiple: parsedAllowMultiple, error: parseError } = parsePatchPairs(parsed);
+    const { patchPairs, replaceAll: parsedReplaceAll, error: parseError } = parsePatchPairs(parsed);
     if (parseError) return `ERROR: ${parseError}`;
 
     if (patchPairs.length === 0) {
         return 'ERROR: No valid replacement pairs found. Use searchContent1, newContent1, etc.';
     }
 
-    const allowMultiple = parsed.allowMultiple !== undefined
-        ? (parsed.allowMultiple === true || String(parsed.allowMultiple).toLowerCase() === 'true')
-        : parsedAllowMultiple;
+    const replaceAll = parsed.replaceAll !== undefined
+        ? (parsed.replaceAll === true || String(parsed.replaceAll).toLowerCase() === 'true')
+        : parsedReplaceAll;
 
     const absolutePath = path.resolve(process.cwd(), targetPath);
 
@@ -44,7 +52,7 @@ export const update_file = async (args, context = {}) => {
         const originalContent = diskContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
         // --- ATOMIC EXECUTION ---
-        const { content: finalContent, results } = applyPatches(originalContent, patchPairs, { allowMultiple });
+        const { content: finalContent, results } = applyPatches(originalContent, patchPairs, { replaceAll });
 
         // Check for failures
         const failures = results.filter(r => !r.success);

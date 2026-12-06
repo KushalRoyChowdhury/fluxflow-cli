@@ -234,7 +234,7 @@ export const truncatePath = (p, maxLength = 40) => {
 export const parsePatchPairs = (args) => {
     const patchPairs = [];
     const indices = new Set();
-    const allowMultiple = args.allowMultiple === true || String(args.allowMultiple).toLowerCase() === 'true';
+    const replaceAll = args.replaceAll === true || String(args.replaceAll).toLowerCase() === 'true';
 
     Object.keys(args).forEach(key => {
         const m = key.match(/^(searchContent|search_content|replaceContent|replace_content|newContent|new_content|content_to_replace|content_to_add|searchBlock|search_block|newBlock|new_block)_?(\d+)?$/i);
@@ -276,16 +276,16 @@ export const parsePatchPairs = (args) => {
         if (r !== undefined && n !== undefined) {
             patchPairs.push({ replace: r, new: n });
         } else if (r !== undefined || n !== undefined) {
-            return { error: `Mismatched replacement pair for index ${i}. Both replacement and new content must be provided.`, allowMultiple };
+            return { error: `Mismatched replacement pair for index ${i}. Both replacement and new content must be provided.`, replaceAll };
         }
     }
 
-    return { patchPairs, allowMultiple };
+    return { patchPairs, replaceAll };
 };
 
 
 export const applyPatches = (content, patches, options = {}) => {
-    const allowMultiple = typeof options === 'boolean' ? options : !!(options && options.allowMultiple);
+    const replaceAll = typeof options === 'boolean' ? options : !!(options && options.replaceAll);
     let currentFileContent = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     const strip = (t) => t.replace(/^```[\w]*\n?/, '').replace(/```\s*$/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
@@ -380,10 +380,10 @@ export const applyPatches = (content, patches, options = {}) => {
             continue;
         }
 
-        // --- LINE-ANCHORED PATCH SUPPORT (^LINE:startLine..endLine$ or ^LINE:startLine-endLine$) ---
+        // --- LINE-ANCHORED PATCH SUPPORT (^LINE:startLine..endLine$, ^LINE:startLine-endLine$, or ^LINE:startLine:endLine$) ---
         if (/^\^line:/i.test(rawReplace) && rawReplace.endsWith('$')) { // case-insensitive: ^LINE: / ^line: both valid
             const body = rawReplace.slice(6, -1).trim();
-            const parts = body.includes('..') ? body.split('..') : body.split('-');
+            const parts = body.includes('..') ? body.split('..') : body.includes(':') ? body.split(':') : body.split('-');
             const startLine = parseInt(parts[0]);
             const endLine = parts[1] !== undefined ? parseInt(parts[1]) : startLine;
 
@@ -450,8 +450,8 @@ export const applyPatches = (content, patches, options = {}) => {
             patchMatches.push({ index: i, success: false, error: `Block ${i + 1}: Could not find match.` });
             continue;
         }
-        if (matches.length > 1 && !allowMultiple) {
-            patchMatches.push({ index: i, success: false, error: `Block ${i + 1}: Found ${matches.length} matches (must be unique or use allowMultiple: true if sure).` });
+        if (matches.length > 1 && !replaceAll) {
+            patchMatches.push({ index: i, success: false, error: `Block ${i + 1}: Found ${matches.length} matches (must be unique or use replaceAll: true if sure).` });
             continue;
         }
 

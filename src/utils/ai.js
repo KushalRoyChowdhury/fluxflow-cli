@@ -4343,7 +4343,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     label = `${name ? '✔' : '✘'}  Located: ${name ? name : 'No Query'}`;
                                 } else if (normToolName === 'write_file' || normToolName === 'update_file') {
                                     const action = normToolName === 'write_file' ? 'Created' : 'Edited';
-                                    const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'allowMultiple', 'searchContent*', 'replaceContent*', 'newContent*']);
+                                    const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'replaceAll', 'searchContent*', 'replaceContent*', 'newContent*']);
                                     const path = parsedToolArgs.path || null;
                                     const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
                                     const sep = hasLineAnchor ? '፡' : ':';
@@ -4851,7 +4851,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                         if (!approval) {
                                             if (!isOverwritePrompt && (normToolName === 'write_file' || normToolName === 'update_file')) {
                                                 try {
-                                                    const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']);
+                                                    const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
                                                     let { path: filePath } = toolArgs;
                                                     if (filePath) {
                                                         const { resolvedPath } = resolvePathWithTilde(filePath);
@@ -4888,7 +4888,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                                 modifiedContent = rawContent.endsWith('\n') ? rawContent : rawContent + '\n';
                                                                 preparedModifiedContent = modifiedContent;
                                                             } else {
-                                                                const { patchPairs: patches, allowMultiple: parsedAllowMultiple, error: parseError } = parsePatchPairs(toolArgs);
+                                                                const { patchPairs: patches, replaceAll: parsedReplaceAll, error: parseError } = parsePatchPairs(toolArgs);
                                                                 if (parseError) {
                                                                     const errorMsg = `[ACTION RESULT]: ERROR: ${parseError}`;
                                                                     toolResults.push({ role: 'user', text: errorMsg });
@@ -4899,12 +4899,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                                     continue;
                                                                 }
 
-                                                                const allowMultiple = toolArgs.allowMultiple !== undefined
-                                                                    ? (toolArgs.allowMultiple === true || String(toolArgs.allowMultiple).toLowerCase() === 'true')
-                                                                    : parsedAllowMultiple;
+                                                                const replaceAll = toolArgs.replaceAll !== undefined
+                                                                    ? (toolArgs.replaceAll === true || String(toolArgs.replaceAll).toLowerCase() === 'true')
+                                                                    : parsedReplaceAll;
 
                                                                 requestedPatchCount = patches.length;
-                                                                const sim = applyPatches(originalContent, patches, { allowMultiple });
+                                                                const sim = applyPatches(originalContent, patches, { replaceAll });
                                                                 modifiedContent = sim.content;
                                                                 preparedModifiedContent = modifiedContent;
                                                                 patchResults = sim.results;
@@ -4995,7 +4995,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             registerSecurityListener(null);
 
                                             if (normToolName === 'write_file' || normToolName === 'update_file') {
-                                                const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']);
+                                                const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
                                                 let { path: filePath } = toolArgs;
                                                 if (filePath) {
                                                     const { resolvedPath } = resolvePathWithTilde(filePath);
@@ -5017,7 +5017,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                         if (approval === 'allow' && diffOpened && isBridgeConnected()) {
                                             // SUCCESS: The changes are already in the IDE buffer and we told it to save.
-                                            const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']);
+                                            const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
                                             let { path: filePath } = toolArgs;
                                             const { resolvedPath, isTildeResolved } = resolvePathWithTilde(filePath);
                                             filePath = resolvedPath;
@@ -5068,7 +5068,14 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                 const diffReport = generateHighFidelityDiff(originalContentForReporting, finalContent, patchResults, 12, settings?.compressToolResults || globalSettings?.systemSettings?.compressToolResults);
 
                                                 // 1. Evaluate each patch requested by the model
-                                                const { patchPairs: originalPatches } = parsePatchPairs(parseArgs(toolCall.args, ['path', 'searchContent*', 'replaceContent*', 'newContent*']));
+                                                const parsedUpdateArgs = parseArgs(toolCall.args, ['path', 'searchContent*', 'replaceContent*', 'newContent*']);
+                                                if (parsedUpdateArgs.searchContent !== undefined && parsedUpdateArgs.searchContent1 === undefined) {
+                                                    parsedUpdateArgs.searchContent1 = parsedUpdateArgs.searchContent;
+                                                }
+                                                if (parsedUpdateArgs.newContent !== undefined && parsedUpdateArgs.newContent1 === undefined) {
+                                                    parsedUpdateArgs.newContent1 = parsedUpdateArgs.newContent;
+                                                }
+                                                const { patchPairs: originalPatches } = parsePatchPairs(parsedUpdateArgs);
                                                 const totalBlocks = originalPatches?.length || requestedPatchCount || 1;
                                                 let appliedBlocks = 0;
                                                 let rejectedBlocks = 0;
@@ -5210,7 +5217,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                             // Restore UI feedback
                                             const action = normToolName === 'write_file' ? 'Created' : 'Edited';
-                                            const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'allowMultiple', 'searchContent*', 'replaceContent*', 'newContent*']);
+                                            const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'replaceAll', 'searchContent*', 'replaceContent*', 'newContent*']);
                                             const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
                                             const sep = hasLineAnchor ? '፡' : ':';
                                             const feedbackLabel = `${filePath ? '✔' : '✘'} ${action}${sep} ${filePath ? filePath.replaceAll('\\', '/') : 'No File Changes'}`;
@@ -5301,7 +5308,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                 thisIsFirstToolFeedback = false;
                                             } else if (normToolName === 'write_file' || normToolName === 'update_file') {
                                                 const action = normToolName === 'write_file' ? 'Write Cancelled' : 'Edit Denied';
-                                                const deniedLabel = `✘ ${action}: ${parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']).path.replaceAll('\\', '/') || '...'}`;
+                                                const deniedLabel = `✘ ${action}: ${parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']).path.replaceAll('\\', '/') || '...'}`;
                                                 // Get terminal physical width
                                                 let terminalWidth = 115;
                                                 if (process.stdout.isTTY) {
@@ -5374,7 +5381,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                 if (normToolName === 'write_file' || normToolName === 'update_file') {
                                     try {
-                                        const { path: filePath } = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']);
+                                        const { path: filePath } = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
                                         if (filePath) {
                                             const absPath = path.resolve(process.cwd(), filePath);
                                             const currentIDE = await getIDEContext();
@@ -5390,7 +5397,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 // yield { type: 'spinner', content: true }; // [Obsolete]
 
                                 if ((normToolName === 'write_file' || normToolName === 'update_file') && !result.startsWith('ERROR:')) {
-                                    const { path: filePath } = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'allowMultiple']);
+                                    const { path: filePath } = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
                                     if (filePath) {
                                         const { resolvedPath } = resolvePathWithTilde(filePath);
                                         const absPath = path.resolve(process.cwd(), resolvedPath);
@@ -6295,7 +6302,7 @@ ${isAsync ? `- AskMain(question=string). Communicate with PARENT/MAIN AGENT. Whe
 - ReadFolder(path=string, recurse?=int[1..3])
 - FindFile(basename=string)
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- PatchFile(path=string, allowMultiple?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...MAX15). Small searchString. Line Anchors: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy
+- PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...MAX15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Destructive command → Ask user`.trim();
 
@@ -6518,7 +6525,7 @@ Current Time: ${time}
             }
 
             else if (normalizedToolName === 'update_file' || normalizedToolName === 'updatefile' || normalizedToolName === 'patchfile' || normalizedToolName === 'patch_file') {
-                const parsedToolArgs = parseArgs(toolCall.args, ['path', 'allowMultiple', 'content', 'searchContent*', 'replaceContent*', 'newContent*']);
+                const parsedToolArgs = parseArgs(toolCall.args, ['path', 'replaceAll', 'content', 'searchContent*', 'replaceContent*', 'newContent*']);
                 const path = parsedToolArgs.path || null;
                 const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
                 const sep = hasLineAnchor ? '፡' : ':';
