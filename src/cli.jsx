@@ -472,7 +472,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
     if (persistIdx !== -1) {
         const nextArg = args[persistIdx + 1];
         if (nextArg && /^\d+(\.\d+)?$/.test(nextArg) && Number(nextArg) > 0) {
-            persistHours = Number(nextArg);
+            persistHours = Math.min(24, Number(nextArg));
             persistArgIdx = persistIdx + 1;
         } else {
             persistHours = 1;
