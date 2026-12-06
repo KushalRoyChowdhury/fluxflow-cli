@@ -5,7 +5,7 @@ export const TOOLS_MD = `# FluxFlow Tool Reference
 
 ## 1. Workspace
 * ReadFile(path, startLine?, endLine?) → Read text/code/PDF/image
-* PatchFile(path, searchContent1..15, newContent1..15, allowMultiple?) → Atomic multi-replacement; supports ^LINE:start..end$
+* PatchFile(path, searchContent1..15, newContent1..15, replaceAll?) → Atomic multi-replacement; supports ^LINE:start..end$
 * WriteFile(path, content) → Create/overwrite file
 * ReadFolder(path, recurse?) → List directory tree (depth: 1-3)
 * FindFile(basename) → Locate file path by name/glob/fuzzy match (ext optional)

@@ -6,7 +6,8 @@ const headings = [
     { id: 'v2-grammar', text: 'v2.0 — Grammar-Based Separation', level: 2 },
     { id: 'v3-fidelity', text: 'v3.0 — The Fidelity Smart Heuristic Parser', level: 2 },
     { id: 'v35-streaming', text: 'v3.5 — Streaming & Strict-Quote Extraction', level: 2 },
-    { id: 'v36-optional-syntax', text: 'v3.6 — Optional Parameter Grammar Tolerance (Current)', level: 2 },
+    { id: 'v36-optional-syntax', text: 'v3.6 — Optional Parameter Grammar Tolerance', level: 2 },
+    { id: 'v37-wildcard-auto-indexing', text: 'v3.7 — Wildcard Key Auto-Indexing (Current)', level: 2 },
     { id: 'conclusion', text: 'Conclusion', level: 2 },
 ]
 
@@ -89,15 +90,24 @@ export default function Parser() {
                 <li><strong>Backwards Compatibility</strong> — All v3.0 smart heuristic capabilities are retained.</li>
             </ul>
 
-            <h2 id="v36-optional-syntax">v3.6 — Optional Parameter Grammar Tolerance (Current) <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.13.0</span></h2>
+            <h2 id="v36-optional-syntax">v3.6 — Optional Parameter Grammar Tolerance <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.13.0</span></h2>
             <p><strong>Signature:</strong> <code>parseArgs(argsString, knownKeys = [], strictQuoteKeys = [])</code></p>
             <p>
-                Modern system prompts and tool schemas frequently define optional parameters with TypeScript-like syntax (e.g. <code>allowMultiple?=bool:false</code> or <code>recursive?=bool</code>). Language models frequently mimic this schema definition literally during invocation, generating calls like <code>tool(allowMultiple?=true, path="...")</code>.
+                FluxFlow define optional parameters with TypeScript-like syntax (e.g. <code>allowMultiple?=bool:false</code> or <code>recursive?=bool</code>). Language models frequently mimic this schema definition literally during invocation, generating calls like <code>tool(allowMultiple?=true, path="...")</code>.
             </p>
             <ul>
                 <li><strong>Safe <code>key?=</code> Demotion</strong> — Model output containing <code>key?=value</code> is seamlessly parsed and normalized to standard key-value assignments (e.g. <code>allowMultiple: true</code>).</li>
                 <li><strong>Strict <code>knownKeys</code> Guard</strong> — To eliminate false positive boundaries inside code or raw text strings, <code>key?=</code> is <strong>only</strong> recognized when <code>knownKeys</code> are explicitly provided and the key matches the whitelist. If no <code>knownKeys</code> are provided, <code>key?=</code> is not treated specially and is ignored as normal noise.</li>
                 <li><strong>Lookahead &amp; Downstream Awareness</strong> — Both quoted lookahead validators and unquoted boundary delimiters account for optional <code>?</code> markers downstream (e.g. <code>,\s*&lt;nextKey&gt;?\s*=</code>), preserving multi-line code integrity without premature truncation.</li>
+            </ul>
+
+            <h2 id="v37-wildcard-auto-indexing">v3.7 — Wildcard Key Auto-Indexing (Current) <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.22.0</span></h2>
+            <p>
+                When models emit multiple repeated unindexed parameters (such as <code>searchContent="1", newContent="_1", searchContent="2", newContent="_2"</code>), naive key-value assignment would overwrite earlier pairs and lose data.
+            </p>
+            <ul>
+                <li><strong>Wildcard-Gated Auto-Indexing</strong> — If a key matches a <code>*</code>-suffixed pattern in <code>knownKeys</code> (e.g. <code>searchContent*</code>, <code>newContent*</code>) and appears more than once, <code>parseArgs</code> automatically promotes the first occurrence to <code>&lt;key&gt;1</code> (when not already set) and assigns subsequent occurrences to <code>&lt;key&gt;2</code>, <code>&lt;key&gt;3</code>, etc., preserving call order.</li>
+                <li><strong>Single-Key Preservation</strong> — Non-repeated keys and non-wildcard keys remain untouched as <code>args[key]</code>, keeping downstream behavior unchanged.</li>
             </ul>
 
         </DocPage>

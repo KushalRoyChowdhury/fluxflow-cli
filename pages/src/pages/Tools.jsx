@@ -121,7 +121,7 @@ export default function Tools() {
                     <strong><code>PatchFile</code></strong> — Surgically patches code blocks with atomic precision and generates high-fidelity visual diffs.
                     <ul>
                         <li><code>path</code> <em>(string, required)</em>: Relative path to the target file.</li>
-                        <li><code>allowMultiple</code> <em>(boolean, optional, default: <code>false</code>)</em>: Replace multiple occurrences of search content across the file.</li>
+                        <li><code>replaceAll</code> <em>(boolean, optional, default: <code>false</code>)</em>: Replace multiple occurrences of search content across the file.</li>
                         <li><code>searchContent1..15</code> <em>(string, required)</em>: Exact target code block or line range in format <code>^LINE:start..end$</code>.</li>
                         <li><code>newContent1..15</code> <em>(string, required)</em>: Drop-in replacement code for the corresponding search chunk (supports up to 15 chunks per call).</li>
                     </ul>
