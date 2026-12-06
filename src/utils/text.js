@@ -283,68 +283,6 @@ export const parsePatchPairs = (args) => {
     return { patchPairs, allowMultiple };
 };
 
-/**
- * Generates a fuzzy regex permissive towards escaping variations:
- * Handles \ vs \\ vs \\\\, escaped vs unescaped quotes, AND control chars (\n, \r, \t)
- * that may have been unescaped to LF/CR/TAB by JSON tool argument parsing.
- */
-export const buildEscapeFuzzyRegex = (content_to_replace) => {
-    if (!content_to_replace) return null;
-
-    let pattern = '';
-    let i = 0;
-    const len = content_to_replace.length;
-
-    while (i < len) {
-        const char = content_to_replace[i];
-
-        if (char === '\\') {
-            // Consume consecutive backslashes and match 0 or more backslashes in target
-            while (i < len && content_to_replace[i] === '\\') {
-                i++;
-            }
-            pattern += '\\\\*';
-        } else if (char === '\n') {
-            // Real LF/CRLF/CR or literal \n / \r in target file
-            pattern += '(?:\\r?\\n|\\\\*n|\\\\*r|\\s*)';
-            i++;
-        } else if (char === '\r') {
-            // Real CR or literal \r in target file
-            pattern += '(?:\\r|\\\\*r)?';
-            i++;
-        } else if (char === '\t') {
-            // Real TAB or literal \t in target file
-            pattern += '(?:\\t|\\\\*t|\\s*)';
-            i++;
-        } else if (char === '"' || char === "'" || char === '`') {
-            // Prepend optional backslash match for quotes if not already preceded by backslashes
-            if (!pattern.endsWith('\\\\*')) {
-                pattern += '\\\\*';
-            }
-            pattern += char;
-            i++;
-        } else if (/[.*+?^${}()|[\]]/.test(char)) {
-            pattern += '\\' + char;
-            i++;
-        } else if (/\s/.test(char)) {
-            // Other whitespace (spaces, etc.)
-            while (i < len && /\s/.test(content_to_replace[i]) && content_to_replace[i] !== '\n' && content_to_replace[i] !== '\r' && content_to_replace[i] !== '\t') {
-                i++;
-            }
-            pattern += '\\s*';
-        } else {
-            pattern += char;
-            i++;
-        }
-    }
-
-    if (!pattern) return null;
-    try {
-        return new RegExp(pattern, 'g');
-    } catch (e) {
-        return null;
-    }
-};
 
 export const applyPatches = (content, patches, options = {}) => {
     const allowMultiple = typeof options === 'boolean' ? options : !!(options && options.allowMultiple);
@@ -496,10 +434,10 @@ export const applyPatches = (content, patches, options = {}) => {
         } else {
             fuzzyMatch = true;
             const fuzzyLines = content_to_replace.split('\n').map(line => line.trim()).filter(line => line.length > 0)
-                .map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'));
+                .map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
 
             if (fuzzyLines.length > 0) {
-                const fuzzyPattern = fuzzyLines.join('\\s*');
+                const fuzzyPattern = fuzzyLines.join('\\s+');
                 try { matchRegex = new RegExp(fuzzyPattern, 'g'); } catch (e) { matchRegex = new RegExp(exactPattern, 'g'); }
             } else {
                 matchRegex = new RegExp(exactPattern, 'g');
@@ -507,13 +445,6 @@ export const applyPatches = (content, patches, options = {}) => {
         }
 
         let matches = [...currentFileContent.matchAll(matchRegex)];
-        if (matches.length === 0 && content_to_replace !== '') {
-            const escapeFuzzyRegex = buildEscapeFuzzyRegex(content_to_replace);
-            if (escapeFuzzyRegex) {
-                fuzzyMatch = true;
-                matches = [...currentFileContent.matchAll(escapeFuzzyRegex)];
-            }
-        }
 
         if (matches.length === 0) {
             patchMatches.push({ index: i, success: false, error: `Block ${i + 1}: Could not find match.` });
