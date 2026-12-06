@@ -1,5 +1,5 @@
 /**
- * Smart Argument Parser for Tool Signals (Fidelity v3.6)
+ * Smart Argument Parser for Tool Signals (Fidelity v3.7)
  * Handles unescaped quotes by using heuristic end-of-string detection.
  * @param {string} argsString - Raw arguments string from model tool call.
  * @param {string[]} [knownKeys=[]] - Optional array of expected parameter names.
@@ -24,6 +24,11 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
             }
             return false;
         });
+    };
+
+    const isWildcardKey = (keyName) => {
+        if (!hasKnownKeys) return false;
+        return knownKeys.some(pattern => typeof pattern === 'string' && pattern.endsWith('*') && keyName.startsWith(pattern.slice(0, -1)));
     };
 
     let i = 0;
@@ -107,13 +112,13 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
                         nextArgValid = false;
                     } else if (!isKeyAllowed(nextKeyName)) {
                         nextArgValid = false;
-                    } else if (args[nextKeyName] !== undefined) {
+                    } else if (args[nextKeyName] !== undefined && !isWildcardKey(nextKeyName)) {
                         nextArgValid = false; // Already captured earlier!
                     } else {
                         // 1. Highest Index Encounter: Check if this same key appears again later downstream.
-                        // If it appears again later, this current occurrence is premature (inside text).
+                        // Skip this check for wildcard keys (e.g. searchContent*) since they can legitimately repeat.
                         const downstreamText = after.substring(nextKeyMatch[0].length);
-                        const nextOccurrence = downstreamText.search(new RegExp(`,\\s*${nextKeyName}\\??\\s*=`, 'i'));
+                        const nextOccurrence = isWildcardKey(nextKeyName) ? -1 : downstreamText.search(new RegExp(`,\\s*${nextKeyName}\\??\\s*=`, 'i'));
                         if (nextOccurrence !== -1) {
                             nextArgValid = false;
                         } else {
@@ -288,7 +293,13 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
             value = value.replace(/\x0C/g, '\\f').replace(/\x0D/g, '\\r').replace(/\x0B/g, '\\v').replace(/\x08/g, '\\b');
         }
 
-        args[key] = value;
+        if (hasKnownKeys && isWildcardKey(key) && args[key] !== undefined) {
+            let idx = 2;
+            while (args[`${key}${idx}`] !== undefined) idx++;
+            args[`${key}${idx}`] = value;
+        } else {
+            args[key] = value;
+        }
     }
 
     return args;
