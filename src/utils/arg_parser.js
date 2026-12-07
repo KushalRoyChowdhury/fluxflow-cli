@@ -299,9 +299,11 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noNu
         }
 
         // Type conversion
-        if (value === 'true') value = true;
-        else if (value === 'false') value = false;
-        else if (typeof value === 'string' && !isNaN(value) && value.trim() !== '' && !isNoNumberKey(key)) value = Number(value);
+        if (!isNoNumberKey(key)) {
+            if (value === 'true') value = true;
+            else if (value === 'false') value = false;
+            else if (typeof value === 'string' && !isNaN(value) && value.trim() !== '') value = Number(value);
+        }
 
         // [PATH-SENTRY] Path Sanitization
         if (typeof value === 'string' && (key.toLowerCase().includes('path') || ['dest', 'source', 'to', 'from'].includes(key.toLowerCase()))) {
