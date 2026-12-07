@@ -6284,25 +6284,25 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Same file, multiple edits? ONE PatchFile ≤15 blocks
+- Same file multiple edits? Must one PatchFile ≤15 search replace blocks
 - Need text or huge file? CodeSearch > Full Read
 - Ignore indentation mismatch when possible
 
 # Provided Actions
-**Communication**
-- AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution with user
-${isAsync ? `- AskMain(question=string). Communicate with PARENT/MAIN AGENT. When clarification/decision is needed for a task` : ''}
+* Communication
+- AskUser(question=string, optionA?="title::description", ...max4). Mid task Ambiguity Resolution with user
+${isAsync ? `- AskMain(question=string). Communicate with parent agent when clarification/decision is needed for a task` : ''}
 
-**Web**
+* Web
 - WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
-**Workspace**
+* Workspace
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
 - ReadFolder(path=string, recurse?=int[1..3])
 - FindFile(basename=string)
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...MAX15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
+- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Destructive command → Ask user`.trim();
 

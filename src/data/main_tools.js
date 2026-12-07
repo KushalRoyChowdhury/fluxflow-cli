@@ -109,27 +109,27 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '5';
 
-    const fluxInstructions = `- JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Same file, multiple edits? One PatchFile ≤15 blocks${autoExec ? '' : '\n- Action denied? Ask for guidance'}
+    const fluxInstructions = `- JSON escape literal sequences, backslash \\\\, newLine \\ n
+- Same file multiple edits? Must one PatchFile ≤15 search replace blocks${autoExec ? '' : '\n- Action denied? Ask for guidance'}
 - Need text or large file? CodeSearch > Full Read
 - Ignore indentation mismatch when possible
 `;
 
     // =====================================================================================================
 
-    const fluxTools = `**Workspace (path = relative; first argument; separator: '/')**
+    const fluxTools = `* Workspace (path = relative; first argument; separator: '/')
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - FindFile(basename=string)
 - ReadFolder(path=string, recurse?=int[1..3])
-- PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...MAX15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
+- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
 - ${runSignature}. ${runDesc}. Destructive command → AskUser${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi-task: create Goals before starting. get + markDone marks complete` : ''}
 ${_cachedAdvanceRollback ? `
-**Emergency**
+* Emergency
 Info: initial = current task prompt. Revert id = turn before disaster (eg. disaster: turn_3 → revert: turn_2). Reason explicitly
 - EmergencyRollback(method="getCheckpoint/forceRevert", id=string). Rollback workspace in this agent loop. ONLY for catastrophic corruption. Before ending, verify no catastrophe. getCheckpoint: id excluded\n` : ''}${enableSubAgents ? `
-**Sub Agent**
+* Sub Agent
 Default to using subagents whenever helpful, no user nudge needed
 Invocations:
 • Invoke, async/background, ≤7 parallel. Parallelize tasks
@@ -142,13 +142,13 @@ Invocations:
 
     // =====================================================================================================
 
-    const flowTools = `**Creative Actions (path = relative; first argument, path separator: '/')**
+    const flowTools = `* Creative Actions (path = relative; first argument, path separator: '/')
 - WritePDF(path=string, content=string, orientation="landscape/portrait"). Proactive A4 page breaks must in css. HTML/CSS for premium layout, stable margins & headers/footers, no watermarks
 - WriteDoc(path=string, content=string). A4 Word document, no watermarks, stable margins & headers/footers`;
 
     // =====================================================================================================
 
-    const computerTools = `**Computer Use (Desktop Automation)**
+    const computerTools = `* Computer Use (Desktop Automation)
 - Click(gridId=int, type="single/double", button="left/middle/right", intendedClickText?=string, ocrCorrection=bool). Click target grid number, intendedClickText: literal text on screen (OCR scannable, upto 3 words). Double click desktop icons, clicking text? set ocrCorrection=true
 - Scroll(direction="up/down", gridId=int). Scrolls viewport, gridId to hover over window
 - KeyboardTyping(text=string, autoPressEnter?=bool). Type text string into currently active input. JSON escape literal escape sequences
@@ -164,10 +164,10 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 ${mode === 'Flux' || mode.toLowerCase() === 'fluxcu' ? `${fluxInstructions}` : ""}
-**User Communication**
+* User Communication
 - AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution
 
-**Web**
+* Web
 - WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
