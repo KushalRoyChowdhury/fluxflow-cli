@@ -1684,6 +1684,20 @@ export default function App({ args = [] }) {
     const approvedCommandsRef = useRef(new Set());
     const [pendingApproval, setPendingApproval] = useState(null);
     const [pendingAsk, setPendingAsk] = useState(null);
+    // FCFS queue for concurrent AskUser calls (e.g. multiple parallel subagents).
+    // pendingAsk always mirrors askQueueRef.current[0]; the rest wait their turn.
+    const askQueueRef = useRef([]);
+
+    const advanceAskQueue = () => {
+        const next = askQueueRef.current[0] || null;
+        if (next) {
+            setPendingAsk(next);
+            setActiveView('ask');
+        } else {
+            setPendingAsk(null);
+            setActiveView('chat');
+        }
+    };
 
     const resetPendingApproval = (decision) => {
         setPendingApproval(null);
@@ -2346,9 +2360,14 @@ export default function App({ args = [] }) {
                     pendingApproval.resolve('deny');
                     setPendingApproval(null);
                 }
-                if (pendingAsk) {
-                    pendingAsk.resolve(null);
+                if (pendingAsk || askQueueRef.current.length > 0) {
+                    // Drain every queued AskUser so no subagent is left waiting on an unresolved promise.
+                    const pendingAsks = [...askQueueRef.current];
+                    askQueueRef.current = [];
                     setPendingAsk(null);
+                    pendingAsks.forEach(entry => {
+                        try { entry.resolve(null); } catch { /* ignore */ }
+                    });
                 }
                 setEscPressed(false);
                 if (escTimer) clearTimeout(escTimer);
@@ -5435,22 +5454,30 @@ export default function App({ args = [] }) {
                                 showUserActionRequiredNotification();
                                 return new Promise((resolve) => {
                                     let resolvedFlag = false;
-                                    setPendingAsk({
+                                    const askId = 'ask-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+                                    const entry = {
+                                        id: askId,
                                         question,
                                         options,
                                         resolve: (val) => {
                                             if (resolvedFlag) return;
                                             resolvedFlag = true;
+                                            // Drop this entry from the FCFS queue. Only if it was the head
+                                            // do we hand the UI over to the next waiting subagent.
+                                            const wasHead = askQueueRef.current[0]?.id === askId;
+                                            askQueueRef.current = askQueueRef.current.filter(e => e.id !== askId);
+                                            if (wasHead) advanceAskQueue();
                                             setMessages(prev => {
-                                                const hasAskRecord = prev.some(m => m.isAskRecord && m.text?.includes(`Selection: ${val}`));
+                                                const hasAskRecord = prev.some(m => m.isAskRecord && m.askId === askId);
                                                 if (hasAskRecord) return prev;
                                                 const newMsgs = [
                                                     ...prev,
                                                     {
-                                                        id: 'ask-' + Date.now(),
+                                                        id: askId,
                                                         role: 'system',
                                                         text: `💬 **Ask User**\nQuestion: ${question}\nSelection: ${val}`,
-                                                        isAskRecord: true
+                                                        isAskRecord: true,
+                                                        askId
                                                     }
                                                 ];
                                                 setCompletedIndex(newMsgs.length);
@@ -5458,8 +5485,13 @@ export default function App({ args = [] }) {
                                             });
                                             resolve(val);
                                         }
-                                    });
-                                    setActiveView('ask');
+                                    };
+                                    // Enqueue in FCFS order. Only the head is shown; others stay parked.
+                                    askQueueRef.current = [...askQueueRef.current, entry];
+                                    if (askQueueRef.current.length === 1) {
+                                        setPendingAsk(entry);
+                                        setActiveView('ask');
+                                    }
                                 });
                             },
                             onUsage: (usage) => {
@@ -7971,14 +8003,16 @@ export default function App({ args = [] }) {
                 return (
                     <Box width="100%">
                         <AskUserModal
+                            key={pendingAsk?.id || 'ask'}
                             question={pendingAsk?.question}
                             options={pendingAsk?.options}
                             onResolve={(choice) => {
+                                // Resolving advances the FCFS queue (or returns to chat if empty).
                                 if (pendingAsk?.resolve) {
                                     pendingAsk.resolve(choice);
+                                } else {
+                                    advanceAskQueue();
                                 }
-                                setPendingAsk(null);
-                                setActiveView('chat');
                             }}
                             theme={systemSettings.theme}
                         />
