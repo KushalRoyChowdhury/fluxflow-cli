@@ -1,11 +1,12 @@
 /**
- * Smart Argument Parser for Tool Signals (Fidelity v3.7)
+ * Smart Argument Parser for Tool Signals (Fidelity v3.8)
  * Handles unescaped quotes by using heuristic end-of-string detection.
  * @param {string} argsString - Raw arguments string from model tool call.
  * @param {string[]} [knownKeys=[]] - Optional array of expected parameter names.
  * @param {string[]} [strictQuoteKeys=[]] - Optional keys that strictly end at the very first unescaped quote.
+ * @param {string[]} [noNumber=[]] - Optional keys that should remain strings instead of being converted to numbers.
  */
-export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
+export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noNumber = []) => {
     const args = {};
     if (!argsString) return args;
 
@@ -29,6 +30,20 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
     const isWildcardKey = (keyName) => {
         if (!hasKnownKeys) return false;
         return knownKeys.some(pattern => typeof pattern === 'string' && pattern.endsWith('*') && keyName.startsWith(pattern.slice(0, -1)));
+    };
+
+    const isNoNumberKey = (keyName) => {
+        if (!Array.isArray(noNumber) || noNumber.length === 0) return false;
+        return noNumber.some(pattern => {
+            if (pattern instanceof RegExp) return pattern.test(keyName);
+            if (typeof pattern === 'string') {
+                if (pattern.endsWith('*')) {
+                    return keyName.startsWith(pattern.slice(0, -1));
+                }
+                return pattern === keyName;
+            }
+            return false;
+        });
     };
 
     let i = 0;
@@ -286,7 +301,7 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = []) => {
         // Type conversion
         if (value === 'true') value = true;
         else if (value === 'false') value = false;
-        else if (typeof value === 'string' && !isNaN(value) && value.trim() !== '') value = Number(value);
+        else if (typeof value === 'string' && !isNaN(value) && value.trim() !== '' && !isNoNumberKey(key)) value = Number(value);
 
         // [PATH-SENTRY] Path Sanitization
         if (typeof value === 'string' && (key.toLowerCase().includes('path') || ['dest', 'source', 'to', 'from'].includes(key.toLowerCase()))) {
