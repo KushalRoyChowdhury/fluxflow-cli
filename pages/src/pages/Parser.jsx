@@ -1,14 +1,12 @@
 import DocPage from '../components/DocPage'
 
 const headings = [
-    { id: 'abstract', text: 'Abstract', level: 2 },
     { id: 'v1-regex', text: 'v1.0 — Regex-Based Matcher & JSON Unescape', level: 2 },
     { id: 'v2-grammar', text: 'v2.0 — Grammar-Based Separation', level: 2 },
     { id: 'v3-fidelity', text: 'v3.0 — The Fidelity Smart Heuristic Parser', level: 2 },
     { id: 'v35-streaming', text: 'v3.5 — Streaming & Strict-Quote Extraction', level: 2 },
     { id: 'v36-optional-syntax', text: 'v3.6 — Optional Parameter Grammar Tolerance', level: 2 },
-    { id: 'v37-wildcard-auto-indexing', text: 'v3.7 — Wildcard Key Auto-Indexing (Current)', level: 2 },
-    { id: 'conclusion', text: 'Conclusion', level: 2 },
+    { id: 'v37-wildcard-auto-indexing', text: 'v3.7 — Wildcard Key Auto-Indexing (Current)', level: 2 }
 ]
 
 export default function Parser() {
@@ -25,16 +23,6 @@ export default function Parser() {
                 brittle regex matcher to a streaming-aware heuristic parser.
             </p>
 
-            <h2 id="abstract">Abstract</h2>
-            <p>
-                Tool-calling in agentic systems frequently produces argument payloads that
-                deviate from strict JSON semantics — unescaped quotes, multi-line string
-                bodies, and embedded code fragments are common. Fidelity is a tolerant,
-                single-pass parser designed to extract arguments from such degraded signal
-                text with high accuracy, without requiring the emitting model to produce
-                well-formed serialization. It serves as the single ingestion point for all
-                FluxFlow tool invocations expressed in the platform's custom DSL.
-            </p>
 
             <h2 id="v1-regex">v1.0 — Regex-Based Matcher &amp; JSON Unescape <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v1.0</span></h2>
             <p><strong>Signature:</strong> <code>parseArgs(argsString)</code></p>

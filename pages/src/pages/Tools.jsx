@@ -140,12 +140,12 @@ export default function Tools() {
                         <li><code>recurse</code> <em>(integer, optional, <code>1-3</code>)</em>: Recursion depth limit.</li>
                     </ul>
                 </li>
-                <li>
+                {/* <li>
                     <strong><code>FindFile</code></strong> — Locates a file path across the workspace using exact, glob, substring, and fuzzy (bigram) name matching. Extension optional.
                     <ul>
                         <li><code>basename</code> <em>(string, required)</em>: File name, partial name, or glob pattern (e.g. <code>find_file.js</code>, <code>*.jsx</code>).</li>
                     </ul>
-                </li>
+                </li> */}
                 <li>
                     <strong><code>CodeSearch</code></strong> <em>(or <code>SearchKeyword</code>)</em> — Performs fast project-wide code search with regex and fuzzy matching.
                     <ul>
