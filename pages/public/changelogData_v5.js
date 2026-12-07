@@ -1,5 +1,12 @@
 export const changelogData_v5 = {
-
+    "5.24.0": {
+        "note": "DECEMBER 8",
+        "added": [
+            "Updated tool parser *(Fidelity Engine v3.8)* for a rare edge case with numeric string parameter handling."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "5.23.0": {
         "note": "DECEMBER 8",
         "added": [
