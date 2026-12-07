@@ -6290,7 +6290,7 @@ Rules:
 
 # Provided Actions
 **Communication**
-- AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution
+- AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution with user
 ${isAsync ? `- AskMain(question=string). Communicate with PARENT/MAIN AGENT. When clarification/decision is needed for a task` : ''}
 
 **Web**

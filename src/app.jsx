@@ -21,7 +21,7 @@ import { getAPIKey, saveAPIKey, removeAPIKey, getProviderAPIKey, saveProviderAPI
 import { runKeyCommand } from './utils/keyCommand.js';
 import { clearAllTempKeys, setNoticeHandler, resolveBaseUrl } from './utils/secrets_v2.js';
 import { initAI, getAIStream, signalTermination, getActiveToolContext, detectToolCalls, maskCodeSpans, stripTrailingFluffAfterTools } from './utils/ai.js';
-import { subagentProgress } from './utils/subagent_state.js';
+import { subagentProgress, setIdleNudgeHandler, getPendingNudgeCount } from './utils/subagent_state.js';
 import { loadSettings, saveSettings } from './utils/settings.js';
 import { showAgentFinishNotification, showUserActionRequiredNotification } from './utils/notifications.js';
 import { matchesPathPattern } from './utils/paths.js';
@@ -1757,6 +1757,40 @@ export default function App({ args = [] }) {
 
     const [isSpinnerActive, setIsSpinnerActive] = useState(true);
     const [isProcessing, setIsProcessing] = useState(false);
+
+    // [IDLE SUBAGENT WAKE SYSTEM] — When the main agent is idle (no active turn, no queued
+    // prompt) and a background subagent finishes or asks a question, the nudge added via
+    // addPendingNudge fires the handler registered below. It re-kicks the main agent loop
+    // programmatically; the queued nudge itself is injected into history by ai.js
+    // (consumePendingNudges), so this only supplies the wake trigger.
+    const isProcessingRef = useRef(false);
+    const apiKeyReadyRef = useRef(false); // false until first render proves API key ready — never wake during mount
+    const wakeGuardRef = useRef(false);
+    const handleSubmitRef = useRef(null);
+    const triggerIdleWake = async (reason = '') => {
+        if (wakeGuardRef.current) return;           // a wake is already in flight
+        if (isProcessingRef.current) return;        // main loop busy — its own iterations consume nudges
+        if (queuedPromptRef.current) return;        // a queued steering hint/resolution is pending
+        if (!apiKeyReadyRef.current) return;        // still in setup mode
+        wakeGuardRef.current = true;
+        try {
+            await handleSubmitRef.current(`[SYSTEM] SubAgent event pending${reason ? ' — ' + reason : ''}`, true);
+        } catch (e) { } finally {
+            wakeGuardRef.current = false;
+        }
+    };
+
+    // Mirror state into refs (no deps array = every render, always fresh)
+    useEffect(() => {
+        isProcessingRef.current = isProcessing;
+        apiKeyReadyRef.current = !!(apiKey && (aiProvider !== 'c_openai' || systemSettings.customOpenAIBaseUrl));
+    });
+
+    // Keep handleSubmit + (re)register the idle wake handler every render
+    useEffect(() => {
+        handleSubmitRef.current = handleSubmit;
+        setIdleNudgeHandler(() => triggerIdleWake());
+    });
     const [isCompressing, setIsCompressing] = useState(false);
     const [escPressed, setEscPressed] = useState(false);
     const [escTimer, setEscTimer] = useState(null);
@@ -6039,6 +6073,13 @@ export default function App({ args = [] }) {
                     }
 
                     setIsProcessing(false);
+                    // [IDLE SUBAGENT WAKE] If a subagent finished during the final stretch of
+                    // this turn (after the last consumePendingNudges pass), wake the agent.
+                    // setTimeout lets React settle isProcessing=false first so the wake prompt
+                    // is not misrouted into the steering-hint queue by a stale closure.
+                    if (getPendingNudgeCount() > 0) {
+                        setTimeout(() => { triggerIdleWake('turn finished'); }, 100);
+                    }
                     setStatusText(null);
                     setActiveTime(0);
                     clearInterval(interval_for_timer);

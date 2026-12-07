@@ -136,7 +136,7 @@ Invocations:
 • InvokeSync, sync/blocking. Sequential, repetitive or delegated tasks
 - InvokeSync/Invoke(title=string, task=string, id?=string). task: detailed steps & file paths. id: unique=new, existing=resume subagent
 - Await(id=string, timeout?=int[..180])
-- GetProgress(id=string). Poll sparingly; Work or await
+- GetProgress(id=string). Poll sparingly
 - Steer(id=string, message=string). Inject additional instruction into active async subagent
 - Cancel(id=string). Cancel async task ONLY if stalled or incorrect` : ''}`;
 
