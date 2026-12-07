@@ -3,7 +3,7 @@ export const changelogData_v5 = {
     "5.22.0": {
         "note": "DECEMBER 7",
         "added": [
-            "Added a new flag in CLI headless mode: `--persist`/`-P`. Overrides the default headless idle timeout from 10min to 1hr. Can accept optional second argument `-P 12` for 12hr headless session idle timeout (upto 24hr max)."
+            "Added a new flag in CLI headless mode: `--persist`/`-P`. Overrides the default headless idle timeout from 10min to 1hr. Can accept optional second argument `-P 12` for 12hr idle timeout (upto 24hr max)."
         ],
         "changed": [
             "Improved tool parser *(Fidelity Engine v3.7)* adding auto-indexing ...technical jargon. Improving reliability with many models. For more info refer [Fidelity v3.7](https://fluxflow-cli.onrender.com/parser#v37)."
