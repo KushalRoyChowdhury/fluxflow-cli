@@ -6,7 +6,8 @@ const headings = [
     { id: 'v3-fidelity', text: 'v3.0 — The Fidelity Smart Heuristic Parser', level: 2 },
     { id: 'v35-streaming', text: 'v3.5 — Streaming & Strict-Quote Extraction', level: 2 },
     { id: 'v36-optional-syntax', text: 'v3.6 — Optional Parameter Grammar Tolerance', level: 2 },
-    { id: 'v37-wildcard-auto-indexing', text: 'v3.7 — Wildcard Key Auto-Indexing (Current)', level: 2 }
+    { id: 'v37-wildcard-auto-indexing', text: 'v3.7 — Wildcard Key Auto-Indexing', level: 2 },
+    { id: 'v38-no-number', text: 'v3.8 — String-Preserving Parameters', level: 2 }
 ]
 
 export default function Parser() {
@@ -89,13 +90,24 @@ export default function Parser() {
                 <li><strong>Lookahead &amp; Downstream Awareness</strong> — Both quoted lookahead validators and unquoted boundary delimiters account for optional <code>?</code> markers downstream (e.g. <code>,\s*&lt;nextKey&gt;?\s*=</code>), preserving multi-line code integrity without premature truncation.</li>
             </ul>
 
-            <h2 id="v37-wildcard-auto-indexing">v3.7 — Wildcard Key Auto-Indexing (Current) <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.22.0</span></h2>
+            <h2 id="v37-wildcard-auto-indexing">v3.7 — Wildcard Key Auto-Indexing <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.22.0</span></h2>
             <p>
                 When models emit multiple repeated unindexed parameters (such as <code>searchContent="1", newContent="_1", searchContent="2", newContent="_2"</code>), naive key-value assignment would overwrite earlier pairs and lose data.
             </p>
             <ul>
                 <li><strong>Wildcard-Gated Auto-Indexing</strong> — If a key matches a <code>*</code>-suffixed pattern in <code>knownKeys</code> (e.g. <code>searchContent*</code>, <code>newContent*</code>) and appears more than once, <code>parseArgs</code> automatically promotes the first occurrence to <code>&lt;key&gt;1</code> (when not already set) and assigns subsequent occurrences to <code>&lt;key&gt;2</code>, <code>&lt;key&gt;3</code>, etc., preserving call order.</li>
                 <li><strong>Single-Key Preservation</strong> — Non-repeated keys and non-wildcard keys remain untouched as <code>args[key]</code>, keeping downstream behavior unchanged.</li>
+            </ul>
+
+            <h2 id="v38-no-number">v3.8 — String-Preserving Parameters (Current) <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.24.0</span></h2>
+            <p><strong>Signature:</strong> <code>parseArgs(argsString, knownKeys = [], strictQuoteKeys = [], noNumber = [])</code><br />
+            <span className='opacity-50'>EdgeCase discovered by Gemini 4 Neon.</span></p>
+            <p>
+                Numeric-looking string arguments such as <code>searchContent="4"</code> or <code>content="42"</code> were previously coerced to <code>Number</code>, causing downstream string operations like <code>.replace()</code> and <code>.trim()</code> to fail.
+            </p>
+            <ul>
+                <li><strong><code>noNumber</code> Parameter</strong> — Optional 4th array parameter specifying keys that must remain strings and skip automatic <code>Number(value)</code> conversion.</li>
+                <li><strong>Wildcard &amp; RegExp Matching</strong> — Supports exact keys, <code>*</code>-suffixed prefix wildcards (e.g. <code>searchContent*</code>, <code>newContent*</code>), and <code>RegExp</code> patterns, matching <code>knownKeys</code> semantics.</li>
             </ul>
 
         </DocPage>
