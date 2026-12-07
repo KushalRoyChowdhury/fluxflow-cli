@@ -1,5 +1,13 @@
 export const changelogData_v5 = {
 
+    "5.23.0": {
+        "note": "DECEMBER 8",
+        "added": [
+            "Added subagent idle wakeup. If subagent fires an event while the main agent is asleep (not in tool loop) the system now auto wakes the main agent."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "5.22.0": {
         "note": "DECEMBER 7",
         "added": [
