@@ -6284,7 +6284,7 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Same file multiple edits? Must one PatchFile ≤15 search replace blocks
+- Same file multiple edits? ONE PatchFile ≤15 blocks no index need
 - Need text or huge file? CodeSearch > Full Read
 - Ignore indentation mismatch when possible
 
@@ -6301,7 +6301,7 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
+- PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Destructive command → Ask user`.trim();
 
