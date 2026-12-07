@@ -4851,7 +4851,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                         if (!approval) {
                                             if (!isOverwritePrompt && (normToolName === 'write_file' || normToolName === 'update_file')) {
                                                 try {
-                                                    const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
+                                                    const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll'], [], ['content', 'searchContent*', 'newContent*']);
                                                     let { path: filePath } = toolArgs;
                                                     if (filePath) {
                                                         const { resolvedPath } = resolvePathWithTilde(filePath);
@@ -4995,7 +4995,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             registerSecurityListener(null);
 
                                             if (normToolName === 'write_file' || normToolName === 'update_file') {
-                                                const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
+                                                const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll'], [], ['content', 'searchContent*', 'newContent*']);
                                                 let { path: filePath } = toolArgs;
                                                 if (filePath) {
                                                     const { resolvedPath } = resolvePathWithTilde(filePath);
@@ -5017,7 +5017,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                         if (approval === 'allow' && diffOpened && isBridgeConnected()) {
                                             // SUCCESS: The changes are already in the IDE buffer and we told it to save.
-                                            const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll']);
+                                            const toolArgs = parseArgs(toolCall.args, ['path', 'content', 'searchContent*', 'replaceContent*', 'newContent*', 'replaceAll'], [], ['content', 'searchContent*', 'newContent*']);
                                             let { path: filePath } = toolArgs;
                                             const { resolvedPath, isTildeResolved } = resolvePathWithTilde(filePath);
                                             filePath = resolvedPath;
@@ -5068,7 +5068,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                 const diffReport = generateHighFidelityDiff(originalContentForReporting, finalContent, patchResults, 12, settings?.compressToolResults || globalSettings?.systemSettings?.compressToolResults);
 
                                                 // 1. Evaluate each patch requested by the model
-                                                const parsedUpdateArgs = parseArgs(toolCall.args, ['path', 'searchContent*', 'replaceContent*', 'newContent*']);
+                                                const parsedUpdateArgs = parseArgs(toolCall.args, ['path', 'searchContent*', 'replaceContent*', 'newContent*'], [], ['searchContent*', 'newContent*']);
                                                 if (parsedUpdateArgs.searchContent !== undefined && parsedUpdateArgs.searchContent1 === undefined) {
                                                     parsedUpdateArgs.searchContent1 = parsedUpdateArgs.searchContent;
                                                 }
