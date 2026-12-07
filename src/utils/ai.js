@@ -6300,7 +6300,6 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 * Workspace
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
 - ReadFolder(path=string, recurse?=int[1..3])
-- FindFile(basename=string)
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile

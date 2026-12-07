@@ -119,7 +119,6 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 
     const fluxTools = `* Workspace (path = relative; first argument; separator: '/')
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- FindFile(basename=string)
 - ReadFolder(path=string, recurse?=int[1..3])
 - PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR ^LINE:start..end$", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
@@ -139,6 +138,7 @@ Invocations:
 - GetProgress(id=string). Poll sparingly
 - Steer(id=string, message=string). Inject additional instruction into active async subagent
 - Cancel(id=string). Cancel async task ONLY if stalled or incorrect` : ''}`;
+// - FindFile(basename=string) // Didn't see enough use of this tool to justify its token usage. Models are smart enough to use Shell for such cases. Else CodeSearch already lists that from imports and dependency graph
 
     // =====================================================================================================
 
