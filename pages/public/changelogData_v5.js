@@ -1,4 +1,12 @@
 export const changelogData_v5 = {
+    "5.25.0": {
+        "note": "DECEMBER 9",
+        "added": [],
+        "changed": [
+            "Improve CodeSearch (grep search) tool matching algorithm."
+        ],
+        "fixes": []
+    },
     "5.24.0": {
         "note": "DECEMBER 8",
         "added": [
