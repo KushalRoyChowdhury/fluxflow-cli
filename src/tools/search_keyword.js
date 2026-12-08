@@ -231,6 +231,7 @@ export const search_keyword = async (args) => {
     // Build search matchers
     let regexPattern = null; // used for regex mode
     let wordRegex = null;    // used for normal (whole-word) mode
+    let regexSplitParts = []; // used for per-branch matching (keyword split on '|')
 
     // Helper to build word-boundary regex only on sides that actually start/end with a word character
     const buildWordRegex = (kw) => {
@@ -274,6 +275,18 @@ export const search_keyword = async (args) => {
             // If regex auto-failed and wasn't explicitly requested as true, fall back gracefully
         }
         wordRegex = buildWordRegex(keyword);
+    }
+
+    // New logic: split the keyword on '|', trim each branch, and keep only branches
+    // whose trimmed length > 0. Each valid branch becomes its own matcher. This gives a
+    // robust per-alternative fallback even if the combined regex is odd or fails to compile.
+    // A branch that is not valid regex on its own falls back to a literal whole-word match.
+    for (const branch of keyword.split('|').map(b => b.trim()).filter(b => b.length > 0)) {
+        try {
+            regexSplitParts.push(new RegExp(branch, 'i'));
+        } catch {
+            regexSplitParts.push(buildWordRegex(branch));
+        }
     }
 
     const excludes = Array.from(new Set([
@@ -464,7 +477,9 @@ export const search_keyword = async (args) => {
                         ? (lines[i].toLowerCase().includes(keyword.toLowerCase()) || fuzzyMatch(lines[i], keyword))
                         : (regexExplicitlyFalse
                             ? (wordRegex && wordRegex.test(lines[i]))
-                            : ((regexPattern && regexPattern.test(lines[i])) || (wordRegex && wordRegex.test(lines[i]))));
+                            : ((regexPattern && regexPattern.test(lines[i]))
+                                || (wordRegex && wordRegex.test(lines[i]))
+                                || regexSplitParts.some(r => r.test(lines[i]))));
                     if (matched) {
                         fileMatches.push({ line: i + 1, content: lines[i].trim() });
                     }
