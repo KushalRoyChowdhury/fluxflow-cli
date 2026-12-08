@@ -7,7 +7,7 @@
  * @param {string[]} [noConversion=[]] - Optional keys that should remain strings instead of being converted to numbers.
  */
 export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noConversion = []) => {
-    const args = {};
+    const args = Object.create(null); // No prototype: prevents 'constructor', 'toString' etc. from masquerading as captured keys
     if (!argsString) return args;
 
     const hasKnownKeys = Array.isArray(knownKeys) && knownKeys.length > 0;

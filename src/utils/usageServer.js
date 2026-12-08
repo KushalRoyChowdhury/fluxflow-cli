@@ -875,9 +875,9 @@ function generateDashboardHtml() {
             <div style="display: flex; align-items: center; gap: 12px;">
                 <label style="font-size: 0.8rem; color: var(--text-dim); display: flex; align-items: center; gap: 6px; cursor: pointer;">
                     <input type="checkbox" id="auto-refresh-check" style="accent-color: var(--accent-cyan);">
-                    Auto-Sync (60s)
+                    Auto-Sync (30s)
                 </label>
-                <span style="font-size: 0.75rem; color: var(--text-dim);" id="last-sync-time">Last synced: Just now</span>
+                <span style="font-size: 0.75rem; color: var(--text-dim);" id="last-sync-time">Last synced: just now</span>
             </div>
         </div>
 
@@ -1178,12 +1178,29 @@ return m || modelStr;
             });
         }
 
+        let lastSyncTs = null;
+        function updateLastSyncLabel() {
+            const el = document.getElementById('last-sync-time');
+            if (!el) return;
+            if (!lastSyncTs) { el.textContent = 'Last synced: just now'; return; }
+            const secs = Math.floor((Date.now() - lastSyncTs) / 1000);
+            let rel;
+            if (secs < 5) rel = 'just now';
+            else if (secs < 60) rel = secs + 's ago';
+            else if (secs < 3600) rel = Math.floor(secs / 60) + 'm ago';
+            else if (secs < 86400) rel = Math.floor(secs / 3600) + 'h ago';
+            else rel = Math.floor(secs / 86400) + 'd ago';
+            el.textContent = 'Last synced: ' + rel;
+        }
+        setInterval(updateLastSyncLabel, 1000);
+
         async function fetchData() {
             try {
                 const res = await fetch('/api/usage');
                 rawData = await res.json();
                 renderDashboard();
-                document.getElementById('last-sync-time').textContent = 'Last synced: ' + new Date().toLocaleTimeString();
+                lastSyncTs = Date.now();
+                updateLastSyncLabel();
             } catch (err) {
                 console.error('Failed to sync usage data:', err);
             }
@@ -2585,7 +2602,7 @@ return m || modelStr;
             if (document.getElementById('auto-refresh-check').checked) {
                 fetchData();
             }
-        }, 60000);
+        }, 33000);
 
         initDatePicker();
         fetchData();
