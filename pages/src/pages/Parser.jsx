@@ -16,7 +16,7 @@ export default function Parser() {
             <h1 id="fidelity-parser">Fidelity: The Tool Signal Argument Parser</h1>
             <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed mb-10">
                 FluxFlow employs a <strong>custom DSL-based tool-calling format</strong> — a
-                lightweight, human-readable signal syntax (<code>toolName(key=value, ...)</code>)
+                lightweight, human-readable signal syntax (<code>[tool:ToolName(key=value, ...)]</code>)
                 rather than conventional structured JSON tool payloads. <strong>Fidelity</strong>
                 is the dedicated parser for this DSL: the internal engine responsible for
                 transforming raw tool-call signal strings emitted by language models into
