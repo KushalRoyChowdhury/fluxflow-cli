@@ -4,9 +4,9 @@
  * @param {string} argsString - Raw arguments string from model tool call.
  * @param {string[]} [knownKeys=[]] - Optional array of expected parameter names.
  * @param {string[]} [strictQuoteKeys=[]] - Optional keys that strictly end at the very first unescaped quote.
- * @param {string[]} [noNumber=[]] - Optional keys that should remain strings instead of being converted to numbers.
+ * @param {string[]} [noConversion=[]] - Optional keys that should remain strings instead of being converted to numbers.
  */
-export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noNumber = []) => {
+export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noConversion = []) => {
     const args = {};
     if (!argsString) return args;
 
@@ -32,9 +32,9 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noNu
         return knownKeys.some(pattern => typeof pattern === 'string' && pattern.endsWith('*') && keyName.startsWith(pattern.slice(0, -1)));
     };
 
-    const isNoNumberKey = (keyName) => {
-        if (!Array.isArray(noNumber) || noNumber.length === 0) return false;
-        return noNumber.some(pattern => {
+    const isNoConversion = (keyName) => {
+        if (!Array.isArray(noConversion) || noConversion.length === 0) return false;
+        return noConversion.some(pattern => {
             if (pattern instanceof RegExp) return pattern.test(keyName);
             if (typeof pattern === 'string') {
                 if (pattern.endsWith('*')) {
@@ -299,7 +299,7 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noNu
         }
 
         // Type conversion
-        if (!isNoNumberKey(key)) {
+        if (!isNoConversion(key)) {
             if (value === 'true') value = true;
             else if (value === 'false') value = false;
             else if (typeof value === 'string' && !isNaN(value) && value.trim() !== '') value = Number(value);
