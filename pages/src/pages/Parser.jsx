@@ -100,13 +100,13 @@ export default function Parser() {
             </ul>
 
             <h2 id="v38-no-number">v3.8 — String-Preserving Parameters (Current) <span className="ml-2 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">CLI v5.24.0</span></h2>
-            <p><strong>Signature:</strong> <code>parseArgs(argsString, knownKeys = [], strictQuoteKeys = [], noNumber = [])</code><br />
+            <p><strong>Signature:</strong> <code>parseArgs(argsString, knownKeys = [], strictQuoteKeys = [], noConversion = [])</code><br />
             <span className='opacity-50'>EdgeCase discovered by Gemini 4 Neon.</span></p>
             <p>
                 Numeric-looking string arguments such as <code>searchContent="4"</code> or <code>content="42"</code> were previously coerced to <code>Number</code>, causing downstream string operations like <code>.replace()</code> and <code>.trim()</code> to fail.
             </p>
             <ul>
-                <li><strong><code>noNumber</code> Parameter</strong> — Optional 4th array parameter specifying keys that must remain strings and skip automatic <code>Number(value)</code> conversion.</li>
+                <li><strong><code>noConversion</code> Parameter</strong> — Optional 4th array parameter specifying keys that must remain strings and skip automatic Type conversion.</li>
                 <li><strong>Wildcard &amp; RegExp Matching</strong> — Supports exact keys, <code>*</code>-suffixed prefix wildcards (e.g. <code>searchContent*</code>, <code>newContent*</code>), and <code>RegExp</code> patterns, matching <code>knownKeys</code> semantics.</li>
             </ul>
 
