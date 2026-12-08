@@ -6284,8 +6284,6 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Same file multiple edits? MUST batch 1..15 searchContent/newContent pairs in ONE PatchFile call
-- Need text or huge file? CodeSearch > Full Read
 - Ignore indentation mismatch
 
 # Provided Actions
@@ -6298,10 +6296,10 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - WebScrape(url=string)
 
 * Workspace
-- CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
+- CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
+- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}`.trim();
 
