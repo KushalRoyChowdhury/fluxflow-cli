@@ -6284,9 +6284,9 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Same file multiple edits? ONE PatchFile ≤15 blocks no index need
+- Same file multiple edits? MUST batch 1..15 searchContent/newContent pairs in ONE PatchFile call
 - Need text or huge file? CodeSearch > Full Read
-- Ignore indentation mismatch when possible
+- Ignore indentation mismatch
 
 # Provided Actions
 * Communication
@@ -6303,7 +6303,7 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll true Replaces every match each block
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
-- ${subRunSignature}. ${subRunDesc}. Destructive command → Ask user`.trim();
+- ${subRunSignature}. ${subRunDesc}`.trim();
 
     const systemInstructionSubAgent = `<system>
 Identity: FluxFlow subagent helping the main Agent

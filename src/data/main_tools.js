@@ -110,9 +110,8 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '5';
 
     const fluxInstructions = `- JSON escape literal sequences, backslash \\\\, newLine \\ n
-- Same file multiple edits? ONE PatchFile ≤15 blocks no index need${autoExec ? '' : '\n- Action denied? Ask for guidance'}
+- Same file multiple edits? MUST batch 1..15 searchContent/newContent pairs in ONE PatchFile call${autoExec ? '' : '\n- Action denied? Ask for guidance'}
 - Need text or large file? CodeSearch > Full Read
-- Ignore indentation mismatch when possible
 `;
 
     // =====================================================================================================
@@ -123,7 +122,7 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 - PatchFile(path=string, replaceAll?=bool, searchContent="string match OR ^LINE:start..end$", newContent=string, ...max15). Small searchString. Line Anchor: ^LINE:...$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated")
-- ${runSignature}. ${runDesc}. Destructive command → AskUser${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi-task: create Goals before starting. get + markDone marks complete` : ''}
+- ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi-task: create Goals before starting. get + markDone marks complete` : ''}
 ${_cachedAdvanceRollback ? `
 * Emergency
 Info: initial = current task prompt. Revert id = turn before disaster (eg. disaster: turn_3 → revert: turn_2). Reason explicitly
