@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 let wss: WebSocketServer | undefined;
 let lastDiffTimestamp = 0;
 let lastCursorLine = 0;
+let lastActiveEditor: vscode.TextEditor | undefined;
 const activeDecs: vscode.TextEditorDecorationType[] = [];
 let statusBarItem: vscode.StatusBarItem;
 let isCliConnected = false;
@@ -1344,9 +1345,8 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(vscode.languages.onDidChangeDiagnostics(updateErrorContext));
     context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(editor => {
         updateErrorContext();
-        // Clear cache first when file changes/closes
-        lastCursorLine = 0;
         if (editor) {
+            lastActiveEditor = editor;
             lastCursorLine = editor.selection.active.line + 1;
         }
     }));
@@ -1792,7 +1792,12 @@ function updateStatusBar(status?: string) {
 }
 
 async function getIDEContext() {
-    const activeEditor = vscode.window.activeTextEditor;
+    if (vscode.window.activeTextEditor) {
+        lastActiveEditor = vscode.window.activeTextEditor;
+    }
+    const activeEditor = vscode.window.activeTextEditor
+        || (lastActiveEditor && !lastActiveEditor.document.isClosed ? lastActiveEditor : undefined)
+        || vscode.window.visibleTextEditors[0];
     const openedEditors: string[] = [];
     try {
         for (const group of vscode.window.tabGroups.all) {
