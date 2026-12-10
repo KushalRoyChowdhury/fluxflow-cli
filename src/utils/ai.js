@@ -2238,6 +2238,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 });
 
                 ideBlock += `Focused File: ${relFocused}\nCursor Line: ${ideCtx.cursor_line}\n`;
+
+                if (relOpened.length > 0) ideBlock += `All Opened Editors: ${relOpened.join(', ')}`;
+
+                // Always inject errors if they exist
+                if (ideCtx.diagnostics) ideBlock += `\n**Active File Errors**:\n${ideCtx.diagnostics}\n`;
+
                 if (ideCtx.selected) {
                     let sel = ideCtx.selected;
                     const lines = sel.split('\n');
@@ -2276,12 +2282,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         processedLines.push(cur);
                     }
 
-                    ideBlock += `Recent Manual Edits:\n${processedLines.join('\n')}\n`;
+                    ideBlock += `Recent User Edits:\n${processedLines.join('\n')}\n`;
                 }
-                if (relOpened.length > 0) ideBlock += `All Opened Editors: ${relOpened.join(', ')}`;
-
-                // Always inject errors if they exist
-                if (ideCtx.diagnostics) ideBlock += `\n**Active File Errors**:\n${ideCtx.diagnostics}\n`;
 
                 // Only inject warnings if the user specifically asked about lint/warnings
                 const isLintRequest = agentText.toLowerCase().includes('lint') || agentText.toLowerCase().includes('warning');
@@ -2293,7 +2295,6 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                 // ideBlock += `No file currently focused.`;
             }
         }
-
 
         const cleanAgentText = agentText.replace(/\s*\[Prompted on:.*?\]/g, '').trim();
 
