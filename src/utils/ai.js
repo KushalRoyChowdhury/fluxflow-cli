@@ -1,4 +1,4 @@
-import { DATA_DIR, LOGS_DIR, TEMP_MEM_FILE, TEMP_MEM_CHAT_FILE, MEMORIES_FILE, PATHS_FILE, SECRET_DIR, DEFAULT_EXCLUDES, getGitignoreExcludes, SETTINGS_FILE, matchesPathPattern, resolvePathWithTilde } from './paths.js';
+import { DATA_DIR, LOGS_DIR, FLUXFLOW_DIR, TEMP_MEM_FILE, TEMP_MEM_CHAT_FILE, MEMORIES_FILE, PATHS_FILE, SECRET_DIR, DEFAULT_EXCLUDES, getGitignoreExcludes, SETTINGS_FILE, matchesPathPattern, resolvePathWithTilde } from './paths.js';
 
 // NOTE: dotenv is already fully initialised by src/cli.jsx (all 14 env paths, in
 // the same order) before this module is ever reached, so the duplicate block was
@@ -4463,7 +4463,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     const isExternalOff = settings.systemSettings && settings.systemSettings.allowExternalAccess === false;
                                     const absoluteTarget = path.resolve(targetPath);
                                     const absoluteCwd = path.resolve(process.cwd());
-                                    if (isExternalOff && !absoluteTarget.startsWith(absoluteCwd)) {
+                                    const absoluteFluxflowDir = path.resolve(FLUXFLOW_DIR);
+                                    const isInsideFluxflowDir = absoluteTarget === absoluteFluxflowDir || absoluteTarget.startsWith(absoluteFluxflowDir + path.sep);
+                                    if (isExternalOff && !isInsideFluxflowDir && !absoluteTarget.startsWith(absoluteCwd)) {
                                         const denyMsg = `Access Denied. You are not allowed to access files outside the current workspace.`;
                                         if (normToolName === 'write_file' || normToolName === 'update_file') {
                                             const action = normToolName === 'write_file' ? 'Write Canceled' : 'Edit Canceled';

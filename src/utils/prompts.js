@@ -742,7 +742,7 @@ export const getSystemInstruction = (profile, thinkingLevel, mode, systemSetting
 
     // Terminal external access is instruction-enforced only (no hard path guard).
     const accessControlNote = systemSettings?.allowExternalAccess === false
-        ? '- Strictly restricted to CWD. Dont try to access any resource/run commands outside CWD.'
+        ? '- Strictly restricted to CWD. Dont try to access any resource/run commands outside CWD. Only ~/.fluxflow/ is explicitly allowed if needed'
         : '';
 
     return `${userHasWayyTooMuchMoney ? `${(() => {
