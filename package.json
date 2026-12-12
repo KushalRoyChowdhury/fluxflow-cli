@@ -1,6 +1,6 @@
 {
     "name": "fluxflow-cli",
-    "version": "6.0.0",
+    "version": "6.0.1",
     "date": "2026-12-12",
     "description": "One of the lightest, fastest, high-fidelity agentic CLI with sub-agents & advance computer use.",
     "keywords": [
