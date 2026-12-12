@@ -739,6 +739,12 @@ export const getSystemInstruction = (profile, thinkingLevel, mode, systemSetting
     // reflects the real-time bridge state (the bridge connects asynchronously).
     let ideConnected = false;
     try { ideConnected = isBridgeConnected(); } catch (e) { ideConnected = false; }
+
+    // Terminal external access is instruction-enforced only (no hard path guard).
+    const accessControlNote = systemSettings?.allowExternalAccess === false
+        ? '- Strictly restricted to CWD. Dont try to access any resource/run commands outside CWD.'
+        : '';
+
     return `${userHasWayyTooMuchMoney ? `${(() => {
         return ' '.repeat(Math.floor(Math.random() * 4) + 1);
     })()}` : ''}<system>
@@ -757,15 +763,11 @@ ${thinkingLevel.toLowerCase() !== 'max' && rawReasoning !== 'true' ? `\n-- REASO
 ${((aiProvider === 'Mistral' || (aiProvider === 'Google' && !isGemini))) || forcedReasoning ? `${thinkingConfig.trimEnd()}\n${forcedReasoning || (thinkingLevel !== 'Fast' && (((aiProvider === 'Mistral' && thinkingLevel === 'Low') && !isGemini) || (thinkingLevel !== 'High' && !isGemini))) ? `Critical Thinking Policy
 Use <thoughts>...</thoughts> for reasoning before responding any queries` : ''}\n` : `${thinkingConfig.trimEnd()}`}\n` : ''}${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoning === 'true' ? "\n-- REASONING GUIDANCE --\n" : ''}Before actions ALWAYS provide high signal user facing summary of findings, decisions & plans IN detail\n` : ''}
 ${TOOL_PROTOCOL(mode, osDetected, isMultiModal, aiProvider, systemSettings?.advanceRollback, systemSettings?.subAgents !== false, !!systemSettings?.autoExec, !!systemSettings?.disableTodo, systemSettings?.preferBash !== false)}${isMemoryEnabled && false ? `\n\n-- MEMORY RULES --
-- Subtly Personalize with relevent contextual memories. Auto Saves` : ''}${mode.toLowerCase().includes('cu') ? `\n\n-- SECURITY POLICY --\n- Dont operate on ANY confidential/logins/captcha screens if not local dev server → Tell user to complete it${securityPolicyContent ? `\n${securityPolicyContent}` : ''}` : (securityPolicyContent ? `\n\n-- SECURITY POLICY --\n${securityPolicyContent}` : '')}${ideConnected ? '\n\nReference files as file:start..end' : ''}
+- Subtly Personalize with relevent contextual memories. Auto Saves` : ''}${(mode.toLowerCase().includes('cu') || securityPolicyContent || accessControlNote.trim().length > 0) ? `\n\n-- SECURITY POLICY --${mode.toLowerCase().includes('cu') ? '\n- Dont operate on ANY confidential/logins/captcha screens if not local dev server → Tell user to complete it' : ''}${securityPolicyContent ? `\n${securityPolicyContent}` : ''}${accessControlNote.trim().length > 0 ? `\n${accessControlNote}` : ''}` : ''}${ideConnected ? '\n\nReference files as file:start..end' : ''}
 </system>${(globalSkillsPrompt.length > 0 || localSkillsPrompt.length > 0) && mode.toLowerCase().includes('flux') ? '\n\n- Read relevant skills before tasks, scope: global/project. Use ReadFile with path #skills/scope?/skillName. In-skill references: path #skills/scope?/skillName/folder/file' : ''}
 
 ${nicknameStr}${userInstrStr}${additionalInstrStr}${globalSkillsPrompt.length > 0 && mode.toLowerCase().includes('flux') ? `-- Global Skills --\n${globalSkillsPrompt}\n\n` : ''}${localSkillsPrompt.length > 0 && mode.toLowerCase().includes('flux') ? `-- Project Skills --\n${localSkillsPrompt}\n\n` : ''}`.trim();
 };
-
-
-// -- SECURITY RULES --${systemSettings.allowExternalAccess ? '' : '\n- ACCESS CONTROL: CWD only'}
-// -- SECURITY POLICIES --\n- Sensitive files? Ask before Read\n
 
 /**
  * Generates the instruction for the Janitor (refiner) model.

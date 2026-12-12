@@ -3086,7 +3086,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     // [SYSTEM INSTRUCTION CACHING]
                     // const sysInstructionCacheKey = `${chatId}|${aiProvider}|${mode}|${thinkingLevel}|${targetModel}|${JSON.stringify(profile)}|${!!systemSettings?.dynamicDirAwareness}|${!!systemSettings?.subAgents}|${!!systemSettings?.keepReasoningContext}`;
 
-                    const sysInstructionCacheKey = `${chatId}|${aiProvider}|${mode}|${thinkingLevel}|${thinkingLevelOriginal}|${targetModel}|${JSON.stringify(profile)}|${!!systemSettings?.dynamicDirAwareness}|${!!systemSettings?.subAgents}|${process.env.rawReasoning === 'true'}`;
+                    const sysInstructionCacheKey = `${chatId}|${aiProvider}|${mode}|${thinkingLevel}|${thinkingLevelOriginal}|${targetModel}|${JSON.stringify(profile)}|${!!systemSettings?.dynamicDirAwareness}|${!!systemSettings?.subAgents}|${process.env.rawReasoning === 'true'}|${systemSettings?.allowExternalAccess === false}`;
                     let isCacheHit = systemInstructionCache.key === sysInstructionCacheKey && systemInstructionCache.value;
                     const userHasWAYYTOOMuchMoney_GoodLuck = process.env.I_HAVE_TOO_MUCH_MONEY === "true" || process.env.I_HAVE_TOO_MUCH_MONEY === true || false;
 
@@ -4448,148 +4448,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 // EXECUTION LOGIC
                                 if (normToolName === 'exec_command') {
                                     const { command } = parseArgs(toolCall.args, ['command', 'background', 'timeout', 'usePowershell', 'forcePowershell', 'useCwd', 'useCmd', 'forceCwd', 'forceCmd']);
-                                    if (command && settings.systemSettings && settings.systemSettings.allowExternalAccess === false) {
-                                        const riskyPatterns = [/[a-zA-Z]:[\\\/]/i, /^\//, /\.\.[\\\/]/, /\/etc\//, /\/var\//, /\/root\//, /\/bin\//, /\/usr\//];
-                                        const currentDrive = path.resolve(process.cwd()).substring(0, 3).toLowerCase();
 
-                                        // Split command line into commands by operators (&&, ||, ;, |, &) respecting quotes
-                                        const splitCommands = (cmdString) => {
-                                            const commands = [];
-                                            let current = '';
-                                            let inQuote = null;
-                                            for (let i = 0; i < cmdString.length; i++) {
-                                                const char = cmdString[i];
-                                                if (inQuote) {
-                                                    if (char === inQuote) inQuote = null;
-                                                    current += char;
-                                                } else {
-                                                    if (char === '"' || char === "'") {
-                                                        inQuote = char;
-                                                        current += char;
-                                                    } else if (
-                                                        (char === '&' && cmdString[i + 1] === '&') ||
-                                                        (char === '|' && cmdString[i + 1] === '|')
-                                                    ) {
-                                                        if (current.trim()) {
-                                                            commands.push(current.trim());
-                                                            current = '';
-                                                        }
-                                                        i++; // skip next char
-                                                    } else if (char === ';' || char === '|' || char === '&') {
-                                                        if (current.trim()) {
-                                                            commands.push(current.trim());
-                                                            current = '';
-                                                        }
-                                                    } else {
-                                                        current += char;
-                                                    }
-                                                }
-                                            }
-                                            if (current.trim()) {
-                                                commands.push(current.trim());
-                                            }
-                                            return commands;
-                                        };
-
-                                        // Tokenize a command command part into arguments respecting quotes
-                                        const tokenizeCommand = (cmd) => {
-                                            const tokens = [];
-                                            let current = '';
-                                            let inQuote = null;
-                                            for (let i = 0; i < cmd.length; i++) {
-                                                const char = cmd[i];
-                                                if (inQuote) {
-                                                    if (char === inQuote) {
-                                                        inQuote = null;
-                                                        current += char;
-                                                    } else {
-                                                        current += char;
-                                                    }
-                                                } else {
-                                                    if (char === '"' || char === "'") {
-                                                        inQuote = char;
-                                                        current += char;
-                                                    } else if (/\s/.test(char)) {
-                                                        if (current) {
-                                                            tokens.push(current);
-                                                            current = '';
-                                                        }
-                                                    } else {
-                                                        current += char;
-                                                    }
-                                                }
-                                            }
-                                            if (current) {
-                                                tokens.push(current);
-                                            }
-                                            return tokens;
-                                        };
-
-                                        const checkToken = (token) => {
-                                            const cleanToken = token.replace(/^['"]|['"]$/g, '').trim();
-                                            if (!cleanToken) return false;
-
-                                            // Ignore Windows command-line switches like /s, /y, /?
-                                            if (process.platform === 'win32' && /^\/[a-zA-Z0-9?]+$/.test(cleanToken)) {
-                                                return false;
-                                            }
-
-                                            return riskyPatterns.some(pattern => {
-                                                if (pattern.source === '[a-zA-Z]:[\\\\\\/]') {
-                                                    const driveMatch = cleanToken.match(/[a-zA-Z]:[\\\/]/i);
-                                                    return driveMatch && driveMatch[0].toLowerCase() !== currentDrive;
-                                                }
-                                                return pattern.test(cleanToken);
-                                            });
-                                        };
-
-                                        const commandParts = splitCommands(command);
-                                        const isViolating = commandParts.some(cmdPart => {
-                                            const tokens = tokenizeCommand(cmdPart);
-                                            if (tokens.length === 0) return false;
-
-                                            const exe = tokens[0].replace(/^['"]|['"]$/g, '').toLowerCase();
-                                            const isSafePrint = ['echo', 'printf', 'write-output'].includes(exe);
-
-                                            if (isSafePrint) {
-                                                // For echo/printf, only check redirection operators or redirection targets
-                                                let checkNext = false;
-                                                return tokens.some(token => {
-                                                    const clean = token.replace(/^['"]|['"]$/g, '');
-                                                    if (clean === '>' || clean === '>>' || clean === '<') {
-                                                        checkNext = true;
-                                                        return false;
-                                                    }
-                                                    if (clean.startsWith('>') || clean.startsWith('<')) {
-                                                        const pathPart = clean.replace(/^[><]+/, '');
-                                                        return checkToken(pathPart);
-                                                    }
-                                                    if (checkNext) {
-                                                        checkNext = false;
-                                                        return checkToken(token);
-                                                    }
-                                                    return false;
-                                                });
-                                            }
-
-                                            // Check all tokens for other commands
-                                            return tokens.some(token => checkToken(token));
-                                        });
-
-                                        if (isViolating) {
-                                            const denyMsg = `Access Denied. Prohibited from accessing external directories while "External Workspace Access" is disabled.`;
-                                            if (settings.onExecStart) settings.onExecStart(command || 'No Command');
-                                            yield { type: 'exec_start' };
-                                            await new Promise(resolve => setTimeout(resolve, 50));
-                                            if (settings.onExecChunk) settings.onExecChunk(`ERROR: ${denyMsg}`);
-                                            await new Promise(resolve => setTimeout(resolve, 50));
-                                            if (settings.onExecEnd) settings.onExecEnd();
-                                            toolResults.push({ role: 'user', text: `[ACTION RESULT]: ERROR: ${denyMsg}` });
-                                            yield { type: 'tool_result', content: `[ACTION RESULT]: ERROR: ${denyMsg}` };
-                                            toolCallPointer++;
-                                            continue;
-                                        }
-                                    }
                                     if (settings.onExecStart) settings.onExecStart(command || 'No Command');
                                     yield { type: 'exec_start' };
                                 }
