@@ -207,29 +207,7 @@ export const ControlledMultilineInput = ({
             }
             const expanded = expandTabs(normalized, tabSize);
             if (isPlaceholder) return expanded;
-            return expanded.replace(/@\[(.*?)\]/g, (match, p1) => {
-                const hashIdx = p1.indexOf('#');
-                const colonIdx = p1.indexOf(':L');
-                let pathOnly = p1;
-                let suffix = '';
-                if (hashIdx !== -1) {
-                    pathOnly = p1.slice(0, hashIdx);
-                    suffix = p1.slice(hashIdx);
-                } else if (colonIdx !== -1) {
-                    pathOnly = p1.slice(0, colonIdx);
-                    suffix = p1.slice(colonIdx);
-                }
-                let rel = pathOnly.replace(/\\/g, '/');
-                const cwd = (process.cwd() || '').replace(/\\/g, '/');
-                if (cwd && rel.toLowerCase().startsWith(cwd.toLowerCase() + '/')) {
-                    rel = rel.slice(cwd.length + 1);
-                } else if (rel.startsWith('./')) {
-                    rel = rel.slice(2);
-                }
-                const parts = rel.split('/');
-                const basename = parts[parts.length - 1];
-                return `[${basename}${suffix}]`;
-            });
+            return expanded;
         },
         [tabSize, mask]
     );

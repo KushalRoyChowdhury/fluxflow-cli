@@ -91,7 +91,7 @@ const formatThinkText = (cleaned, columns = 80, theme = 'Dark') => {
 // ============================================================================
 // PRE-COMPILED REGEXES (Prevents V8 recompilation during React render loop)
 // ============================================================================
-const REGEX_MD_TOKENS = /(```[\s\S]*?```|`[^`\r\n]+`|@\[.*?\]|\*\*.*?\*\*|\*.*?\*|\\\(.*?\\\)|\\\[.*?\\\]|\$.*?\$|\[.*?\]\s*\(.*?\)|\[[^\x1b\[\]\r\n]+\]\s*\[(?:https?:\/\/[^\s\]]+|#[^\s\]]+)\]|https?:\/\/[^\s)]+)/g;
+const REGEX_MD_TOKENS = /(```[\s\S]*?```|`[^`\r\n]+`|\*\*.*?\*\*|\*.*?\*|\\\(.*?\\\)|\\\[.*?\\\]|\$.*?\$|\[.*?\]\s*\(.*?\)|\[[^\x1b\[\]\r\n]+\]\s*\[(?:https?:\/\/[^\s\]]+|#[^\s\]]+)\]|https?:\/\/[^\s)]+)/g;
 const REGEX_FENCED_CODE = /```(\w*)\n?([\s\S]*?)(?:```|$)/;
 const REGEX_LATEX_FRAC = /\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
 const REGEX_LATEX_STYLE = /(\\(?:mathbf|textbf|textit|underline|texttt)\{[^{}]*\})/g;
@@ -127,7 +127,6 @@ const REGEX_MATH_TEXT2 = /\\text\s+(\w+)/g;
 const REGEX_MATH_PCT = /\\%/g;
 const REGEX_MATH_BARE_PAREN = /\\\(|\\\)/g;
 const REGEX_MATH_BARE_BRACK = /\\\[|\\\]/g;
-const REGEX_AT_REF = /@\[(.*?)\]/g;
 const REGEX_COLON_L = /:L/gi;
 const REGEX_MD_LINK_PAREN = /\[(.*?)\]\s*\((.*?)\)/;
 const REGEX_MD_LINK_BRACKET = /\[([^\x1b\[\]\r\n]+)\]\s*\[(https?:\/\/[^\s\]]+|#[^\s\]]+)\]/;
@@ -315,21 +314,12 @@ const InlineMarkdown = React.memo(({ text, color, italic, theme = 'Dark' }) => {
                 if (part.startsWith('`')) {
                     if (part.endsWith('`') && part.length > 1) {
                         const content = part.slice(1, -1);
-                        const formatted = content.replace(REGEX_AT_REF, (match, p1) => {
-                            return p1.split('/').pop().split('\\').pop().replace(REGEX_COLON_L, '#L');
-                        });
                         const hasFileRef = content.includes('@[');
-                        return <Text key={j} color={highlightColor} bold={hasFileRef}>{formatted}</Text>;
+                        return <Text key={j} color={highlightColor} bold={hasFileRef}>{content}</Text>;
                     } else {
                         // Unclosed backtick span while streaming — render as code text so it doesn't freeze or hide trailing tokens
                         return <Text key={j} color={highlightColor}>{part.slice(1)}</Text>;
                     }
-                }
-
-                if (part.startsWith('@[') && part.endsWith(']')) {
-                    const filePath = part.slice(2, -1);
-                    const basename = filePath.split('/').pop().split('\\').pop().replace(REGEX_COLON_L, '#L');
-                    return <Text key={j} color={highlightColor} bold>{basename}</Text>;
                 }
 
                 // 📐 Advanced LaTeX support (\( ... \), \[ ... \], $ ... $)
