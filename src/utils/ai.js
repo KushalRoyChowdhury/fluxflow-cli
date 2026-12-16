@@ -6146,7 +6146,7 @@ In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- Ignore indentation mismatch during patch
+- IGNORE indentation mangling after patch
 
 # Provided Actions
 * Communication
