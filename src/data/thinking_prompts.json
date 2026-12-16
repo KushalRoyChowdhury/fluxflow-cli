@@ -1,11 +1,11 @@
 {
-    "xHigh": "Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking",
+    "xHigh": "Think minimally. No loops, long theory or rechecking correct ideas. Prefer simplest solutions",
 
-    "High": "Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking",
+    "High": "Think minimally. No loops, long theory or rechecking correct ideas. Prefer simplest solutions",
 
-    "Medium": "Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking",
+    "Medium": "Think minimally. No loops, long theory or rechecking correct ideas. Prefer simplest solutions",
 
-    "Minimal": "Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking",
+    "Minimal": "Think minimally. No loops, long theory or rechecking correct ideas. Prefer simplest solutions",
 
     "Off": "NO thinking. Immediate response. Verify imports, tool results & system stability"
 }
