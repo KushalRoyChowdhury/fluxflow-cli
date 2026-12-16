@@ -150,6 +150,10 @@ const RE_KIMI_TOOL_CALL = /<\|\s*tool_call_begin\s*\|>\s*(?:(?:tool|functions)\b
 const RE_KIMI_JSON_PAIR = /"([^"]+)"\s*:\s*(?:"([^"]*)"|(\d+)|true|false|null)/g;
 const RE_KIMI_SECTION_BEGIN = /<\|\s*tool_calls_section_begin\s*\|>/gi;
 const RE_KIMI_SECTION_END = /<\|\s*tool_calls_section_end\s*\|>/gi;
+const RE_DSML_CALLS_BEGIN = /<\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>/gi;
+const RE_DSML_CALLS_END = /<\/\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>/gi;
+const RE_DSML_INVOKE = /<\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s*>/gi;
+const RE_DSML_PARAM = /<\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>([\s\S]*?)<\/\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s*>/gi;
 
 // ─── Tool Call Wrapper Stripper – pre-compiled regexes ───
 const RE_TOOL_WRAPPER_CODE_FENCE = /```(?:tool|action|yaml|function|json)?\s*\n?([\s\S]*?)\n?\```/gi;
@@ -1197,39 +1201,42 @@ const getSanitizedText = (text) => {
     return getContextSafeText(text, true);
 };
 
+const TOOL_PASCAL_MAP = {
+    'patchfile': 'PatchFile',
+    'writefile': 'WriteFile',
+    'readfile': 'ReadFile',
+    'viewfile': 'ReadFile',
+    'read': 'ReadFile',
+    'run': 'Run',
+    'execcommand': 'Run',
+    'searchkeyword': 'SearchKeyword',
+    'codesearch': 'CodeSearch',
+    'code_search': 'CodeSearch',
+    'websearch': 'WebSearch',
+    'webscrape': 'WebScrape',
+    'readfolder': 'ReadFolder',
+    'writepdf': 'WritePDF',
+    'writedoc': 'WriteDoc',
+    'writedocx': 'WriteDoc',
+    'filemap': 'FileMap',
+    'generateimage': 'GenerateImage',
+    'todo': 'Todo',
+    'goal': 'Goal',
+    'askuser': 'AskUser',
+    'ask': 'AskUser'
+};
+
+const normalizeCompatToolName = (toolName) => {
+    const cleanKey = toolName.toLowerCase().replace(/_/g, '');
+    if (TOOL_PASCAL_MAP[cleanKey]) return TOOL_PASCAL_MAP[cleanKey];
+    return toolName
+        .split('_')
+        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .join('');
+};
+
 const translateKimiToolCalls = (text) => {
     if (!text) return text;
-
-    const PASCAL_MAP = {
-        'patchfile': 'PatchFile',
-        'writefile': 'WriteFile',
-        'readfile': 'ReadFile',
-        'viewfile': 'ReadFile',
-        'run': 'Run',
-        'execcommand': 'Run',
-        'searchkeyword': 'SearchKeyword',
-        'codesearch': 'CodeSearch',
-        'code_search': 'CodeSearch',
-        'websearch': 'WebSearch',
-        'webscrape': 'WebScrape',
-        'readfolder': 'ReadFolder',
-        'writepdf': 'WritePDF',
-        'writedoc': 'WriteDoc',
-        'writedocx': 'WriteDoc',
-        'filemap': 'FileMap',
-        'generateimage': 'GenerateImage',
-        'todo': 'Todo',
-        'goal': 'Goal',
-        'askuser': 'AskUser',
-        'ask': 'AskUser'
-    };
-
-    const toPascalCase = (str) => {
-        return str
-            .split('_')
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-            .join('');
-    };
 
     RE_KIMI_TOOL_CALL.lastIndex = 0;
     let result = text.replace(RE_KIMI_TOOL_CALL, (match, toolName, argsJsonStr) => {
@@ -1262,9 +1269,8 @@ const translateKimiToolCalls = (text) => {
             }
         }
 
-        const cleanKey = toolName.toLowerCase().replace(/_/g, '');
-        const normToolName = PASCAL_MAP[cleanKey] || toPascalCase(toolName);
-        return `[tool:functions.${normToolName}(${parsedArgs})]`;
+        const normToolName = normalizeCompatToolName(toolName);
+        return `[action:${normToolName}(${parsedArgs})]`;
     });
 
     RE_KIMI_SECTION_BEGIN.lastIndex = 0;
@@ -1275,10 +1281,35 @@ const translateKimiToolCalls = (text) => {
     return result;
 };
 
+const translateDeepSeekToolCalls = (text) => {
+    if (!text) return text;
+
+    RE_DSML_INVOKE.lastIndex = 0;
+    let result = text.replace(RE_DSML_INVOKE, (match, toolName, body) => {
+        const argPairs = [];
+        RE_DSML_PARAM.lastIndex = 0;
+        let pMatch;
+        while ((pMatch = RE_DSML_PARAM.exec(body)) !== null) {
+            const key = pMatch[1];
+            const rawVal = pMatch[3];
+            argPairs.push(`${key}=${JSON.stringify(rawVal)}`);
+        }
+        const normToolName = normalizeCompatToolName(toolName);
+        return `[action:${normToolName}(${argPairs.join(', ')})]`;
+    });
+
+    RE_DSML_CALLS_BEGIN.lastIndex = 0;
+    RE_DSML_CALLS_END.lastIndex = 0;
+    result = result.replace(RE_DSML_CALLS_BEGIN, '');
+    result = result.replace(RE_DSML_CALLS_END, '');
+
+    return result;
+};
+
 
 export const detectToolCalls = (text) => {
     if (!text) return [];
-    const translatedText = translateKimiToolCalls(text);
+    const translatedText = translateDeepSeekToolCalls(translateKimiToolCalls(text));
     // Strip leading thinking block ONLY if the response starts with thinking
     const cleanText = stripLeadingThinking(translatedText);
     const results = [];
@@ -3588,7 +3619,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         action: { startPrefix: '[action', fullPrefix: '[action:', endTag: ']' },
                         end: { startPrefix: '[[END]]', fullPrefix: '[[END]]', endTag: '[[END]]' },
                         kimi_section: { startPrefix: '<|tool_calls_section_begin|>', fullPrefix: '<|tool_calls_section_begin|>', endTag: '<|tool_calls_section_end|>' },
-                        kimi_call: { startPrefix: '<|tool_call_begin|>', fullPrefix: '<|tool_call_begin|>', endTag: '<|tool_call_end|>' }
+                        kimi_call: { startPrefix: '<|tool_call_begin|>', fullPrefix: '<|tool_call_begin|>', endTag: '<|tool_call_end|>' },
+                        dsml_calls: { startPrefix: '<｜DSML｜calls>', fullPrefix: '<｜DSML｜calls>', endTag: '</｜DSML｜calls>' },
+                        dsml_calls_ascii: { startPrefix: '<|DSML|calls>', fullPrefix: '<|DSML|calls>', endTag: '</|DSML|calls>' },
+                        dsml_invoke: { startPrefix: '<｜DSML｜invoke', fullPrefix: '<｜DSML｜invoke', endTag: '</｜DSML｜invoke>' },
+                        dsml_invoke_ascii: { startPrefix: '<|DSML|invoke', fullPrefix: '<|DSML|invoke', endTag: '</|DSML|invoke>' }
                     };
 
                     const getBufferedMessages = (text) => {
@@ -3648,6 +3683,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 const endIdx = remaining.indexOf('[[END]]');
                                 const kimiSectionIdx = remaining.indexOf('<|tool_calls_section_begin|>');
                                 const kimiCallIdx = remaining.indexOf('<|tool_call_begin|>');
+                                const dsmlCallsIdx = remaining.indexOf('<｜DSML｜calls>');
+                                const dsmlCallsAsciiIdx = remaining.indexOf('<|DSML|calls>');
+                                const dsmlInvokeIdx = remaining.indexOf('<｜DSML｜invoke');
+                                const dsmlInvokeAsciiIdx = remaining.indexOf('<|DSML|invoke');
 
                                 // Find the earliest occurrence of any tag
                                 const indices = [
@@ -3655,7 +3694,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     { type: 'action', idx: actionIdx, start: '[action', end: ']' },
                                     { type: 'end', idx: endIdx, start: '[[END]]', end: '[[END]]' },
                                     { type: 'kimi_section', idx: kimiSectionIdx, start: '<|tool_calls_section_begin|>', end: '<|tool_calls_section_end|>' },
-                                    { type: 'kimi_call', idx: kimiCallIdx, start: '<|tool_call_begin|>', end: '<|tool_call_end|>' }
+                                    { type: 'kimi_call', idx: kimiCallIdx, start: '<|tool_call_begin|>', end: '<|tool_call_end|>' },
+                                    { type: 'dsml_calls', idx: dsmlCallsIdx, start: '<｜DSML｜calls>', end: '</｜DSML｜calls>' },
+                                    { type: 'dsml_calls_ascii', idx: dsmlCallsAsciiIdx, start: '<|DSML|calls>', end: '</|DSML|calls>' },
+                                    { type: 'dsml_invoke', idx: dsmlInvokeIdx, start: '<｜DSML｜invoke', end: '</｜DSML｜invoke>' },
+                                    { type: 'dsml_invoke_ascii', idx: dsmlInvokeAsciiIdx, start: '<|DSML|invoke', end: '</|DSML|invoke>' }
                                 ].filter(i => i.idx !== -1).sort((a, b) => a.idx - b.idx);
 
                                 if (indices.length > 0) {
@@ -3678,18 +3721,14 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 } else {
                                     // Check if the end of 'remaining' looks like the START of a tag (potential split)
                                     // We only buffer if it's very likely the start of a protocol tag
-                                    const potentialStarts = ['[tool', '[action', '[[END]]', '<|tool_calls_section_begin|>', '<|tool_call_begin|>'];
+                                    const potentialStarts = ['[tool', '[action', '[[END]]', '<|tool_calls_section_begin|>', '<|tool_call_begin|>', '<｜DSML｜calls>', '<|DSML|calls>', '<｜DSML｜invoke', '<|DSML|invoke'];
+                                    const potentialTypes = ['tool', 'action', 'end', 'kimi_section', 'kimi_call', 'dsml_calls', 'dsml_calls_ascii', 'dsml_invoke', 'dsml_invoke_ascii'];
                                     let splitPoint = -1;
                                     for (const start of potentialStarts) {
                                         for (let len = start.length - 1; len > 0; len--) {
                                             if (remaining.endsWith(start.substring(0, len))) {
                                                 splitPoint = remaining.length - len;
-                                                const idx = potentialStarts.indexOf(start);
-                                                if (idx === 0) activeBufferType = 'tool';
-                                                else if (idx === 1) activeBufferType = 'action';
-                                                else if (idx === 2) activeBufferType = 'end';
-                                                else if (idx === 3) activeBufferType = 'kimi_section';
-                                                else activeBufferType = 'kimi_call';
+                                                activeBufferType = potentialTypes[potentialStarts.indexOf(start)];
                                                 break;
                                             }
                                         }
