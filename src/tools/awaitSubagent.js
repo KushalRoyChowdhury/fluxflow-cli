@@ -1,4 +1,4 @@
-import { subagentProgress } from '../utils/subagent_state.js';
+import { subagentProgress, loadSubagentContext } from '../utils/subagent_state.js';
 import { parseArgs } from '../utils/arg_parser.js';
 
 export const awaitSubagent = async (args, context = {}) => {
@@ -17,12 +17,20 @@ export const awaitSubagent = async (args, context = {}) => {
         return 'ERROR: Missing "id" argument for Await.';
     }
 
-    const task = subagentProgress.find(t => t.id === id);
+    let task = subagentProgress.find(t => t.id === id);
+    if (!task) {
+        // Restart recovery: hydrate from the persisted context dump
+        task = loadSubagentContext(id);
+        if (task) subagentProgress.push(task);
+    }
     if (!task) {
         return `ERROR: Subagent task with ID [${id}] not found.`;
     }
 
-    // Immediate check if task already finished or waiting for answer
+    // Immediate check if task already finished, interrupted, or waiting for answer
+    if (task.status === 'interrupted' || (!task.completionPromise && task.status !== 'completed' && task.status !== 'failed' && task.status !== 'cancelled')) {
+        return `Subagent task [${id}] is not currently running (status: ${(task.status || 'unknown').toUpperCase()}). Its context is saved — resume with Invoke(id="${id}", task="...").`;
+    }
     if (task.status === 'completed') {
         return `Subagent task [${id}] completed.\nFinal Answer:\n${task.finalAnswer || '(No output)'}`;
     }
@@ -42,7 +50,7 @@ export const awaitSubagent = async (args, context = {}) => {
 
     try {
         const result = await Promise.race([
-            task.completionPromise.then(() => ({ type: 'completion' })),
+            (task.completionPromise ? task.completionPromise.then(() => ({ type: 'completion' })) : Promise.resolve({ type: 'completion' })),
             timeoutPromise
         ]);
 

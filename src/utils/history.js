@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import { readEncryptedJson, writeEncryptedJson } from './crypto.js';
 import { HISTORY_FILE, HISTORY_DIR, TEMP_MEM_FILE, TEMP_MEM_CHAT_FILE, CONTEXT_FILE, PATHS_FILE } from './paths.js';
 import { RevertManager } from './revert.js';
+import { deleteSubagentsForChat } from './subagent_state.js';
 
 // HIGH-FIDELITY PERSISTENCE LOCK (Prevents race conditions between foreground and janitor)
 let WRITE_LOCK = Promise.resolve();
@@ -244,6 +245,11 @@ export const deleteChat = async (id) => {
 
         // Clean up backups and transaction records
         await RevertManager.deleteChatBackups(id);
+
+        // Clean up persisted subagent context dumps + index entries for this chat
+        try {
+            deleteSubagentsForChat(id);
+        } catch (e) {}
 
         // Clean up the individual chat history file
         const chatFile = path.join(HISTORY_DIR, `${id}.json`);

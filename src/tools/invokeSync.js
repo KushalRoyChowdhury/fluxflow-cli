@@ -1,4 +1,4 @@
-import { subagentProgress } from '../utils/subagent_state.js';
+import { subagentProgress, linkSubagentToChat, saveSubagentContext, loadSubagentContext } from '../utils/subagent_state.js';
 import { parseArgs } from '../utils/arg_parser.js';
 
 export const invokeSync = async (args, context = {}) => {
@@ -18,7 +18,16 @@ export const invokeSync = async (args, context = {}) => {
     let notFoundNote = '';
     if (requestedId) {
         existingEntry = subagentProgress.find(t => t.id === requestedId);
+        // Restart recovery: fall back to the persisted context dump so a known id survives reboots
+        if (!existingEntry) {
+            const restored = loadSubagentContext(requestedId);
+            if (restored) {
+                subagentProgress.push(restored);
+                existingEntry = restored;
+            }
+        }
     }
+    const currentChatId = context.chatId || context.sessionId || null;
 
     // If model specified an ID, honor it! Otherwise generate random subagent-sync- ID
     const taskId = existingEntry ? existingEntry.id : (requestedId || `subagent-sync-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
@@ -56,13 +65,22 @@ export const invokeSync = async (args, context = {}) => {
     } else {
         taskEntry.status = 'running';
         taskEntry.task = task;
+        // Clear stale terminal fields from a previously finished/restored run
+        taskEntry.finalAnswer = null;
+        taskEntry.error = null;
+        taskEntry.statusNote = null;
     }
+
+    // Persist identity + initial snapshot so this subagent survives a restart
+    linkSubagentToChat(taskId, currentChatId);
+    saveSubagentContext(taskEntry);
 
     const syncContext = {
         ...context,
         taskId: taskId,
         onHistoryUpdate: (updatedHistory) => {
             taskEntry.history = [...updatedHistory];
+            saveSubagentContext(taskEntry);
         }
     };
 
@@ -74,6 +92,7 @@ export const invokeSync = async (args, context = {}) => {
         const result = await runSubagent(task, syncContext, model, allowedTools, null, null, false, history);
         taskEntry.status = 'completed';
         taskEntry.finalAnswer = `Subagent task completed. (ID: ${taskId})\nFinal Answer:\n${result}`;
+        saveSubagentContext(taskEntry);
         if (context.onVisualFeedback) {
             context.onVisualFeedback(`\x1b[95mSubAgent\x1b[0m: \x1b[32mGeneralist\x1b[0m → ${title} [COMPLETED]\n`);
         }
@@ -82,6 +101,7 @@ export const invokeSync = async (args, context = {}) => {
     } catch (err) {
         taskEntry.status = 'failed';
         taskEntry.error = err.message;
+        saveSubagentContext(taskEntry);
         const { isTerminationSignaled } = await import('../utils/ai.js');
         const isCancelled = err.message === 'Subagent task was cancelled by user.' || isTerminationSignaled();
         if (context.onVisualFeedback) {

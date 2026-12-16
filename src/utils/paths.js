@@ -95,6 +95,9 @@ export const SECRET_DIR = path.join(DATA_DIR, 'secret');
 export const ALIAS_FILE = path.join(SECRET_DIR, '.aliasrc');
 export const HISTORY_FILE = path.join(SECRET_DIR, 'history.json');
 export const HISTORY_DIR = path.join(SECRET_DIR, 'history');
+// Subagent persistence: id -> chat-id index and per-subagent context dumps
+export const SUBAGENT_HISTORY_FILE = path.join(SECRET_DIR, 'subagent-history.json');
+export const SUBAGENTS_DIR = path.join(SECRET_DIR, 'subagents');
 export const USAGE_FILE_OLD = path.join(FLUXFLOW_DIR, 'usage.json');
 export const USAGE_FILE = path.join(SECRET_DIR, 'usage.json');
 export const USAGE_FILE_TIMED = path.join(SECRET_DIR, 'timed_usage');

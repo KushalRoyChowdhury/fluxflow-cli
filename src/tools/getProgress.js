@@ -1,4 +1,4 @@
-import { subagentProgress } from '../utils/subagent_state.js';
+import { subagentProgress, loadSubagentContext } from '../utils/subagent_state.js';
 import { parseArgs } from '../utils/arg_parser.js';
 import fs from 'fs';
 
@@ -10,7 +10,12 @@ export const getProgress = async (args, context = {}) => {
         return 'ERROR: Missing "id" argument for getProgress.';
     }
 
-    const task = subagentProgress.find(t => t.id === id);
+    let task = subagentProgress.find(t => t.id === id);
+    if (!task) {
+        // Restart recovery: hydrate from the persisted context dump
+        task = loadSubagentContext(id);
+        if (task) subagentProgress.push(task);
+    }
     if (!task) {
         return `ERROR: Subagent task with ID [${id}] not found.`;
     }
@@ -23,7 +28,7 @@ export const getProgress = async (args, context = {}) => {
         output += `Elapsed Time: ${elapsedSec}s\n`;
     }
     output += `Turns Completed: ${task.progress.length}\n`;
-    if (task.status === 'running' || task.status === 'waiting') {
+    if (task.status === 'running' || task.status === 'waiting' || task.status === 'interrupted') {
         if (task.currentTool) output += `Current Tool: ${task.currentTool}\n`;
         const timeSinceLast = task.lastChunkTime ? (Date.now() - task.lastChunkTime) : 9999;
         const currentTps = timeSinceLast < 1000 && task.wps > 0 ? Math.round(task.wps) : 0;
@@ -131,6 +136,9 @@ export const getProgress = async (args, context = {}) => {
 
     if (task.status === 'failed' && task.error) {
         output += `Failure Error: ${task.error}\n`;
+    }
+    if (task.status === 'interrupted' && task.statusNote) {
+        output += `Note: ${task.statusNote}\n`;
     }
 
     // Replace Windows CRLF and clamp 3+ consecutive newlines to max \n\n (max one blank line)

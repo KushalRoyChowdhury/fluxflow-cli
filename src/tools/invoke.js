@@ -1,4 +1,4 @@
-import { subagentProgress, addPendingNudge } from '../utils/subagent_state.js';
+import { subagentProgress, addPendingNudge, linkSubagentToChat, saveSubagentContext, loadSubagentContext } from '../utils/subagent_state.js';
 import { parseArgs } from '../utils/arg_parser.js';
 import fs from 'fs';
 
@@ -20,7 +20,16 @@ export const invoke = async (args, context = {}) => {
     let notFoundNote = '';
     if (requestedId) {
         existingEntry = subagentProgress.find(t => t.id === requestedId);
+        // Restart recovery: fall back to the persisted context dump so a known id survives reboots
+        if (!existingEntry) {
+            const restored = loadSubagentContext(requestedId);
+            if (restored) {
+                subagentProgress.push(restored);
+                existingEntry = restored;
+            }
+        }
     }
+    const currentChatId = context.chatId || context.sessionId || null;
 
     const isResuming = !!existingEntry;
     // If model specified an ID, honor it! Otherwise generate random subagent- ID
@@ -76,12 +85,20 @@ export const invoke = async (args, context = {}) => {
         taskEntry.status = 'running';
         taskEntry.task = task;
         if (title) taskEntry.title = title;
+        // Clear stale terminal fields from a previously finished/restored run
+        taskEntry.finalAnswer = null;
+        taskEntry.error = null;
+        taskEntry.statusNote = null;
         taskEntry.startedAt = Date.now();
         taskEntry.lastChunkTime = Date.now();
         taskEntry.completionPromise = completionPromise;
         taskEntry._resolveCompletion = _resolveCompletion;
         taskEntry._rejectCompletion = _rejectCompletion;
     }
+
+    // Persist identity + initial snapshot so this subagent survives a restart
+    linkSubagentToChat(taskId, currentChatId);
+    saveSubagentContext(taskEntry);
 
     // Sliding-window word stats (mirrors the main agent's streamingWordStatsRef logic)
     const wordStats = { chunks: [], totalWords: 0 };
@@ -97,6 +114,7 @@ export const invoke = async (args, context = {}) => {
         taskId: taskId,
         onHistoryUpdate: (updatedHistory) => {
             taskEntry.history = [...updatedHistory];
+            saveSubagentContext(taskEntry);
         },
         onAskMain: async (questionText) => {
             const questionId = `q-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -205,6 +223,7 @@ export const invoke = async (args, context = {}) => {
         }
         taskEntry.status = 'completed';
         taskEntry.finalAnswer = finalAnswer;
+        saveSubagentContext(taskEntry);
         if (context.onSubagentUpdate) {
             context.onSubagentUpdate();
         }
@@ -217,6 +236,7 @@ export const invoke = async (args, context = {}) => {
             taskEntry.status = 'cancelled';
             currentTurnLogs.push(`[SUBAGENT CANCELLED] Task was cancelled.`);
             taskEntry.progress.push([...currentTurnLogs]);
+            saveSubagentContext(taskEntry);
             if (context.onSubagentUpdate) {
                 context.onSubagentUpdate();
             }
@@ -227,6 +247,7 @@ export const invoke = async (args, context = {}) => {
         taskEntry.progress.push([...currentTurnLogs]);
         taskEntry.status = 'failed';
         taskEntry.error = err.message;
+        saveSubagentContext(taskEntry);
         if (context.onSubagentUpdate) {
             context.onSubagentUpdate();
         }
