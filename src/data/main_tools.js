@@ -110,7 +110,7 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '5';
 
     const fluxInstructions = `- JSON escape literal sequences, backslash \\\\, newLine \\ n
-- Ignore indentation mismatch${autoExec ? '' : '\n- Action denied? Ask for guidance'}
+- Ignore indentation mismatch during patch${autoExec ? '' : '\n- Action denied? Ask for guidance'}
 `;
 
     // =====================================================================================================
