@@ -5802,7 +5802,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
             const hasExecutableToolsInTurn = toolResults.length > 0 || (detectToolCalls(stripLeadingThinking(turnText)).length > 0);
             let isActuallyFinished = (hasFinish || toolResults.length === 0) && !isThinkingLoop && !isStutteringLoop && !isGeneralLoop;
             isActuallyFinished = toolResults.length === 0 ? isActuallyFinished : false;
-            isActuallyFinished = (hasExecutableToolsInTurn && detectedAnyToolCalls) || wasToolCalledInLastLoop ? false : isActuallyFinished;
+            isActuallyFinished = hasExecutableToolsInTurn || detectedAnyToolCalls || wasToolCalledInLastLoop ? false : isActuallyFinished; // This logic change is yet to be tested thoroughly
+            // isActuallyFinished = (hasExecutableToolsInTurn && detectedAnyToolCalls) || wasToolCalledInLastLoop ? false : isActuallyFinished;
 
             if (turnText && turnText.trim().endsWith('")]') && toolResults.length === 0) {
                 isActuallyFinished = false;
