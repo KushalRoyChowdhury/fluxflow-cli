@@ -1116,11 +1116,11 @@ const getContextSafeText = (text, stripThoughts = true) => {
         }
 
         if (endIdx !== -1) {
-            result += '[tool:functions.' + match[1] + '()]';
+            result += '[action:' + match[1] + '()]';
             lastIdx = endIdx + 1;
             toolRegex.lastIndex = lastIdx;
         } else {
-            result += '[tool:functions.' + match[1] + '(';
+            result += '[action:' + match[1] + '(';
             lastIdx = text.length;
             break;
         }
