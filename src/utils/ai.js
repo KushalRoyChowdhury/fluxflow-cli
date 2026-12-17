@@ -1054,10 +1054,28 @@ export const getActiveToolContext = (text) => {
                         RE_TOOL_CALL_FUNC.lastIndex = j + 1;
                         break;
                     }
+                } else if (char === ']' && balance === 1 && i > startIdx) {
+                    closed = true;
+                    RE_TOOL_CALL_FUNC.lastIndex = i + 1;
+                    break;
                 }
             }
             if (char === '\\') isEscaped = !isEscaped;
             else isEscaped = false;
+        }
+
+        if (!closed && !inString) {
+            let lastNonWsIdx = scanText.length - 1;
+            while (lastNonWsIdx > startIdx && /\s/.test(scanText[lastNonWsIdx])) {
+                lastNonWsIdx--;
+            }
+            if (lastNonWsIdx > startIdx) {
+                const lastChar = scanText[lastNonWsIdx];
+                if ((lastChar === ')' && balance === 0) || (lastChar === ']' && (balance === 0 || balance === 1))) {
+                    closed = true;
+                    RE_TOOL_CALL_FUNC.lastIndex = lastNonWsIdx + 1;
+                }
+            }
         }
 
         if (!closed) {
@@ -1369,6 +1387,26 @@ export const detectToolCalls = (text) => {
             }
         }
 
+        // Repair logic if tool call wasn't properly closed with )]
+        if (endIdx === -1 && !inString) {
+            let lastNonWsIdx = scanText.length - 1;
+            while (lastNonWsIdx > startIdx && /\s/.test(scanText[lastNonWsIdx])) {
+                lastNonWsIdx--;
+            }
+
+            if (lastNonWsIdx > startIdx) {
+                const lastChar = scanText[lastNonWsIdx];
+                if (lastChar === ']' && closingParenIdx === -1) {
+                    // Only ']' at the end -> treat as ')]'
+                    closingParenIdx = lastNonWsIdx;
+                    endIdx = lastNonWsIdx;
+                } else if (lastChar === ')' && closingParenIdx === lastNonWsIdx) {
+                    // Only ')' at the end -> treat as ')]'
+                    endIdx = lastNonWsIdx;
+                }
+            }
+        }
+
         if (endIdx !== -1) {
             const finalArgsText = cleanText.substring(startIdx + 1, closingParenIdx);
             const finalFullMatch = cleanText.substring(match.index, endIdx + 1);
@@ -1450,7 +1488,7 @@ const diagnoseUnexecutedTools = (text) => {
             const trimmedSeg = segment.trim();
             let reason = '';
             if (inString) {
-                reason = `Unclosed quote string (${inString}) inside arguments`;
+                reason = `Unclosed quote string (${inString}) inside arguments and missed closing delimiter ')]'`;
             } else if (trimmedSeg.endsWith(']')) {
                 reason = `Missing closing ')' before ']' (e.g. found "...]")`;
             } else if (trimmedSeg.endsWith(')')) {
@@ -1990,6 +2028,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
     let { profile, thinkingLevel, mode, janitorModel, chatId, isPlayground, systemSettings, sessionStats, aiProvider = 'Google', apiTier, wildcardTooling } = settings;
     const isMultiModal = isModelMultimodal(modelName);
     if (!client && aiProvider === 'Google') throw new Error('AI not initialized');
+
+    // fs.writeFileSync(`contents_context_early.json`, `${JSON.stringify({ history }, null, 2)}`);
 
     // if (!(await checkQuota('agent', settings))) {
     //     throw new Error(`Error: Budget Exhausted for Provider (${aiProvider || 'Agent'})`);
@@ -2958,9 +2998,19 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
                                     else if (ch === '(') parenBal++;
                                     else if (ch === ')') parenBal--;
-                                    else if (ch === ']' && parenBal <= 0) {
+                                    else if (ch === ']' && (parenBal <= 0 || parenBal === 1)) {
                                         endToolIdx = k;
                                         break;
+                                    }
+                                }
+                            }
+                            if (endToolIdx === -1 && !inStr) {
+                                let lastNonWsIdx = text.length - 1;
+                                while (lastNonWsIdx > toolIdx && /\s/.test(text[lastNonWsIdx])) lastNonWsIdx--;
+                                if (lastNonWsIdx > toolIdx) {
+                                    const lastCh = text[lastNonWsIdx];
+                                    if ((lastCh === ')' && parenBal <= 0) || (lastCh === ']' && parenBal <= 1)) {
+                                        endToolIdx = lastNonWsIdx;
                                     }
                                 }
                             }
@@ -2971,8 +3021,13 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 break;
                             }
 
-                            // Extract tool call intact
-                            const toolCallStr = text.substring(toolIdx, endToolIdx + 1);
+                            // Extract tool call intact (repairing missing ')' or ']' if needed)
+                            let toolCallStr = text.substring(toolIdx, endToolIdx + 1);
+                            if (toolCallStr.endsWith(']') && parenBal === 1) {
+                                toolCallStr = toolCallStr.slice(0, -1) + ')]';
+                            } else if (toolCallStr.endsWith(')') && parenBal <= 0) {
+                                toolCallStr = toolCallStr + ']';
+                            }
                             toolCallSegments.push(toolCallStr);
                             i = endToolIdx + 1;
                         }
@@ -3218,7 +3273,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         fs.writeFileSync(path.join(chatDir, 'system.md'), `${isCacheHit ? "CACHED" : "NOT CACHED"}\nKey: ${sysInstructionCacheKey}\n--------------------------------------------------------------------\n\n${currentSystemInstruction}`);
                     }
 
-                    // fs.writeFileSync(`contents_context.json`, `${JSON.stringify({ contents }, null, 2)}`);
+                    // fs.writeFileSync(`contents_context.json`, `${JSON.stringify({ contents }, null, 2)}`); // Comment out before commit
                     // fs.writeFileSync(`contents.txt`, `${currentSystemInstruction}\n\n${firstUserMsg}`);
                     // break;
 
@@ -3785,6 +3840,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 }
 
                                 let endIdx = -1;
+                                let needsParenRepair = false;
                                 let endTag = cfg ? cfg.endTag : ']';
                                 if (activeBufferType === 'tool' || activeBufferType === 'action') {
                                     let balance = 0;
@@ -3821,7 +3877,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             } else if (char === ')') {
                                                 balance--;
                                             } else if (char === ']') {
-                                                if (passedParen && balance === 0) {
+                                                if (passedParen && (balance === 0 || balance === 1)) {
+                                                    if (balance === 1) needsParenRepair = true;
                                                     endIdx = i;
                                                     break;
                                                 }
@@ -3834,7 +3891,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                 if (endIdx !== -1) {
                                     const endLen = endTag.length;
-                                    const fullMatch = combined.substring(0, endIdx + endLen);
+                                    let fullMatch = combined.substring(0, endIdx + endLen);
+                                    if (needsParenRepair && fullMatch.endsWith(']')) {
+                                        fullMatch = fullMatch.slice(0, -1) + ')]';
+                                    }
                                     if (!activeBufferType?.startsWith('kimi')) {
                                         // Standard tools are outputted to frontend (app.jsx intercepts standard ones)
                                         msgs.push({ type: 'text', content: fullMatch });
@@ -5598,13 +5658,24 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         activeBufferType = null;
                         isToolCallInBacktick = false;
                         isToolCallInThink = false;
-                        // Never leak incomplete tool calls as raw prose text!
+                        // Never leak incomplete tool calls as raw prose text, but yield repaired/valid tool calls directly so history stores them!
                         if (!isLikelyTool) {
                             if (aiProvider === 'Google') {
                                 pendingGoogleText += leftover;
                             } else {
                                 yield { type: 'text', content: leftover };
                             }
+                        } else if (detectToolCalls(leftover).length > 0) {
+                            yield* flushGoogleBuffer();
+                            const trimmedEnd = leftover.trimEnd();
+                            const trailingWs = leftover.slice(trimmedEnd.length);
+                            let repaired = leftover;
+                            if (trimmedEnd.endsWith(')') && !trimmedEnd.endsWith(')]')) {
+                                repaired = trimmedEnd + ']' + trailingWs;
+                            } else if (trimmedEnd.endsWith(']') && !trimmedEnd.endsWith(')]')) {
+                                repaired = trimmedEnd.slice(0, -1) + ')]' + trailingWs;
+                            }
+                            yield { type: 'text', content: repaired };
                         }
                     }
 

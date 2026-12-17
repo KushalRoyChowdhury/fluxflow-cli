@@ -438,6 +438,24 @@ const parseAgentText = (text) => {
             }
         }
 
+        // Repair logic if tool call wasn't properly closed with )]
+        if (endIdx === -1 && !inString) {
+            let lastNonWsIdx = text.length - 1;
+            while (lastNonWsIdx > startIdx && /\s/.test(text[lastNonWsIdx])) {
+                lastNonWsIdx--;
+            }
+
+            if (lastNonWsIdx > startIdx) {
+                const lastChar = text[lastNonWsIdx];
+                if (lastChar === ']' && closingParenIdx === -1) {
+                    closingParenIdx = lastNonWsIdx;
+                    endIdx = lastNonWsIdx;
+                } else if (lastChar === ')' && closingParenIdx === lastNonWsIdx) {
+                    endIdx = lastNonWsIdx;
+                }
+            }
+        }
+
         if (endIdx !== -1) {
             // Text before the tool call
             const beforeText = flattenString(text.substring(lastIdx, match.index));
@@ -5184,6 +5202,59 @@ export default function App({ args = [] }) {
                             flushTurn();
                         }
                     }
+
+                    // Ensure tool-call agent messages always precede their corresponding [ACTION RESULT]/[TOOL RESULT]
+                    // when syntax-error recovery / steering hints caused them to be saved out of order in history.
+                    for (let cIdx = 0; cIdx < cleanHistoryForAI.length; cIdx++) {
+                        const cur = cleanHistoryForAI[cIdx];
+                        const isSysResult = cur.role === 'system' && (cur.text?.startsWith('[ACTION RESULT]') || cur.text?.startsWith('[TOOL RESULT]'));
+                        if (!isSysResult) continue;
+
+                        const prev = cIdx > 0 ? cleanHistoryForAI[cIdx - 1] : null;
+                        const prevHasTool = prev && prev.role === 'agent' && detectToolCalls(prev.text || '').length > 0;
+                        if (prevHasTool) continue;
+
+                        // Look ahead across consecutive system results / steering hints for the orphaned agent tool call
+                        let foundAgentIdx = -1;
+                        for (let lookIdx = cIdx + 1; lookIdx < cleanHistoryForAI.length; lookIdx++) {
+                            const cand = cleanHistoryForAI[lookIdx];
+                            if (cand.role === 'user' && !cand.isSteeringHint) break;
+                            if (cand.role === 'agent') {
+                                if (detectToolCalls(cand.text || '').length > 0) {
+                                    foundAgentIdx = lookIdx;
+                                }
+                                break;
+                            }
+                        }
+
+                        if (foundAgentIdx !== -1) {
+                            const agentToolMsg = cleanHistoryForAI[foundAgentIdx];
+                            const agentText = agentToolMsg.text || '';
+                            const foundTools = detectToolCalls(agentText);
+                            const lastTool = foundTools[foundTools.length - 1];
+                            const lastToolIdx = lastTool?.fullMatch ? agentText.lastIndexOf(lastTool.fullMatch) : -1;
+
+                            if (lastToolIdx !== -1) {
+                                const splitAt = lastToolIdx + lastTool.fullMatch.length;
+                                const toolPart = agentText.substring(0, splitAt).trim();
+                                const afterPart = agentText.substring(splitAt).trim();
+
+                                if (afterPart) {
+                                    // Keep trailing response text AFTER the system result / steering hint
+                                    agentToolMsg.text = afterPart;
+                                } else {
+                                    cleanHistoryForAI.splice(foundAgentIdx, 1);
+                                }
+
+                                if (prev && prev.role === 'agent') {
+                                    prev.text = (prev.text.trimEnd() + '\n\n' + toolPart).trim();
+                                } else {
+                                    cleanHistoryForAI.splice(cIdx, 0, { role: 'agent', text: toolPart });
+                                }
+                            }
+                        }
+                    }
+
                     const stream = getAIStream(
                         activeModel,
                         cleanHistoryForAI,
