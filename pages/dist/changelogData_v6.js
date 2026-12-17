@@ -1,4 +1,17 @@
 export const changelogData_v = {
+    "6.2.0": {
+        "note": "DECEMBER 18",
+        "added": [
+            "*[EXPERIMENTAL]* Better stability with DeepSeek models by adding compatibility layer for `DeepSeek Markup Language` (`DSML`).",
+            "Added runtime tool syntax repairing to improve tool success rates in few delimination cases."
+        ],
+        "changed": [
+            "Improved the agent loop termination logic.",
+            "Improved startup performance for web tools.",
+            "Improved CLI Code Review."
+        ],
+        "fixes": []
+    },
     "6.1.0": {
         "note": "DECEMBER 17",
         "added": [
