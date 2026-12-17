@@ -1,4 +1,4 @@
-import puppeteer from 'puppeteer';
+import { acquireBrowser, releaseBrowser, closePage } from '../utils/browser_pool.js';
 import path from 'path';
 import fs from 'fs-extra';
 import { PDFDocument } from 'pdf-lib';
@@ -28,6 +28,7 @@ export const write_pdf = async (args) => {
 
     const absolutePath = path.resolve(process.cwd(), targetPath);
     let browser = null;
+    let page = null;
 
     try {
         // Ensure directory exists
@@ -36,21 +37,10 @@ export const write_pdf = async (args) => {
         // Record file change for Reversion Time Travel
         await RevertManager.recordFileChange(absolutePath);
 
-        // Launch the bundled Chromium
-        const pptrConfig = getPuppeteerConfig();
-        browser = await puppeteer.launch({
-            ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
-            headless: true,
-            executablePath: pptrConfig.executablePath || undefined,
-            args: [
-                '--no-sandbox',
-                '--disable-setuid-sandbox',
-                '--disable-gpu',
-                '--disable-dev-shm-usage'
-            ]
-        });
+        // Borrow the shared, warm Chromium instance
+        browser = await acquireBrowser();
 
-        const page = await browser.newPage();
+        page = await browser.newPage();
 
         // [IMAGE & RESOURCE RESOLUTION ENGINE]
         // Puppeteer's about:blank strict security blocks local file URIs.
@@ -208,7 +198,8 @@ export const write_pdf = async (args) => {
         const errorMsg = err instanceof Error ? err.message : String(err);
         return `ERROR: Failed to generate PDF [${targetPath}]: ${errorMsg}`;
     } finally {
-        // Cleanup
-        if (browser) await browser.close();
+        // Cleanup: close only this page, keep the shared browser warm
+        await closePage(page);
+        if (browser) releaseBrowser();
     }
 };

@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import puppeteer from 'puppeteer';
+import { acquireBrowser, releaseBrowser, closePage } from '../utils/browser_pool.js';
 const execFileAsync = promisify(execFile);
 import { parseArgs } from '../utils/arg_parser.js';
 import fs from 'fs';
@@ -73,21 +73,11 @@ Sources:
 
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             let browser = null;
+            let page = null;
             try {
-                const pptrConfig = getPuppeteerConfig();
-                browser = await puppeteer.launch({
-                    ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
-                    headless: true,
-                    executablePath: pptrConfig.executablePath || undefined,
-                    args: [
-                        '--no-sandbox',
-                        '--disable-setuid-sandbox',
-                        '--disable-gpu',
-                        '--disable-dev-shm-usage'
-                    ]
-                });
+                browser = await acquireBrowser();
 
-                const page = await browser.newPage();
+                page = await browser.newPage();
                 await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.36 Safari/537.36');
                 await page.setViewport({ width: 1366, height: 768 });
 
@@ -219,7 +209,9 @@ Sources:
                 // Temporarily save rendered page to page.pdf for visual confirmation
                 // await page.pdf({ path: 'page.pdf', format: 'A4' }).catch(() => {});
 
-                await browser.close();
+                await closePage(page);
+                if (browser) releaseBrowser();
+                browser = null;
                 // fs.writeFileSync("DEBUG-ai-search.txt", `AI Search results for [${query}]:\n\n${aiResult}`);
                 return `AI Search results for [${query}]:\n\n${aiResult}`;
             } catch (err) {
@@ -230,7 +222,9 @@ Sources:
                     const exePath = getPuppeteerConfig().executablePath || '(puppeteer default discovery)';
                     fs.writeFileSync(path.join(errDir, "ERROR.txt"), `[${new Date().toISOString()}] ${err.message}\nexecutablePath: ${exePath}\n`);
                 } catch { /* logging must never crash the tool */ }
-                if (browser) await browser.close();
+                await closePage(page);
+                if (browser) releaseBrowser();
+                browser = null;
                 if (attempt < maxRetries) {
                     const backoff = Math.pow(2, attempt) * 1000;
                     await new Promise(r => setTimeout(r, backoff));
@@ -242,22 +236,12 @@ Sources:
     // Normal DuckDuckGo search (fallback or default when aiMode is false)
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let browser = null;
+        let page = null;
         try {
-            // 1. Launch Browser with stealth args and custom/resolved executablePath
-            const pptrConfig = getPuppeteerConfig();
-            browser = await puppeteer.launch({
-                ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
-                headless: true,
-                executablePath: pptrConfig.executablePath || undefined,
-                args: [
-                    '--no-sandbox',
-                    '--disable-setuid-sandbox',
-                    '--disable-gpu',
-                    '--disable-dev-shm-usage'
-                ]
-            });
+            // 1. Borrow the shared, warm browser
+            browser = await acquireBrowser();
 
-            const page = await browser.newPage();
+            page = await browser.newPage();
 
             // 2. Set Realistic Identity
             await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.36 Safari/537.36');
@@ -294,19 +278,25 @@ Sources:
                 if (bodyText.includes('anomaly')) {
                     throw new Error("ANOMALY_DETECTED");
                 }
-                await browser.close();
+                await closePage(page);
+                if (browser) releaseBrowser();
+                browser = null;
                 return `No results found for query: [${query}].`;
             }
 
             const finalResults = results.join('\n\n');
-            await browser.close();
+            await closePage(page);
+            if (browser) releaseBrowser();
+            browser = null;
             const prefix = aiMode ? 'AI Mode temporarily failed, used Standard search.\n\n' : '';
             // fs.writeFileSync("DEBUG-standard-search.txt", `Standard Search results for [${query}]:\n\n${finalResults}`);
             return `${prefix}Search results for [${query}]:\n\n${finalResults}`;
 
         } catch (err) {
             lastError = err;
-            if (browser) await browser.close();
+            await closePage(page);
+            if (browser) releaseBrowser();
+            browser = null;
             try {
                 const errDir = path.join(LOGS_DIR, "web_tools", "search", "standard_mode");
                 fs.mkdirSync(errDir, { recursive: true });

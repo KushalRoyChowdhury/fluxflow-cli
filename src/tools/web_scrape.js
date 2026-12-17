@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import puppeteer from 'puppeteer';
+import { acquireBrowser, releaseBrowser, closePage } from '../utils/browser_pool.js';
 const execFileAsync = promisify(execFile);
 import fs from 'fs';
 import path from 'path';
@@ -46,22 +46,12 @@ export const web_scrape = async (args) => {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let browser = null;
+        let page = null;
         try {
-            // 1. Launch Browser with stealth args and custom/resolved executablePath
-            const pptrConfig = getPuppeteerConfig();
-            browser = await puppeteer.launch({
-                ...(pptrConfig.browser ? { browser: pptrConfig.browser } : {}),
-                headless: true,
-                executablePath: pptrConfig.executablePath || undefined,
-                args: [
-                    '--no-sandbox',
-                    '--disable-setuid-sandbox',
-                    '--disable-gpu',
-                    '--disable-dev-shm-usage'
-                ]
-            });
+            // 1. Borrow the shared, warm browser
+            browser = await acquireBrowser();
 
-            const page = await browser.newPage();
+            page = await browser.newPage();
 
             // 2. Set Realistic Identity
             await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.36 Safari/537.36');
@@ -157,13 +147,17 @@ export const web_scrape = async (args) => {
                 .replace(/\n{3,}/g, '\n\n');
             const markdown = rawMarkdown.substring(0, 50000);
 
-            await browser.close();
+            await closePage(page);
+            if (browser) releaseBrowser();
+            browser = null;
             // fs.writeFileSync(`scraped.md`, `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 50000 ? '\n\n[TRUNCATED AT 50K CHARS]' : ''}`);
             return `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 50000 ? '\n\n...Truncated at 50K chars' : ''}`;
 
         } catch (err) {
             lastError = err;
-            if (browser) await browser.close();
+            await closePage(page);
+            if (browser) releaseBrowser();
+            browser = null;
             try {
                 const errDir = path.join(LOGS_DIR, "web_tools", "scrape");
                 fs.mkdirSync(errDir, { recursive: true });
