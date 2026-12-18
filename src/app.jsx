@@ -6607,7 +6607,7 @@ export default function App({ args = [] }) {
                             { label: 'Google', value: 'Google' },
                             { label: 'Nvidia', value: 'NVIDIA' },
                             { label: 'DeepSeek', value: 'DeepSeek' },
-                            { label: 'InferX', value: 'InferX' },
+                            // { label: 'InferX', value: 'InferX' }, Gone
                             { label: 'SenseNova', value: 'SenseNova' },
                             // { label: 'Poolside', value: 'Poolside' },  Gone
                             { label: 'Experiential Labs', value: 'ExpLabs' },
@@ -8942,7 +8942,7 @@ export default function App({ args = [] }) {
                                                         { label: 'Google', value: 'Google' },
                                                         { label: 'Nvidia', value: 'NVIDIA' },
                                                         { label: 'DeepSeek', value: 'DeepSeek' },
-                                                        { label: 'InferX', value: 'InferX' },
+                                                        // { label: 'InferX', value: 'InferX' }, // Gone, Company Shutdown
                                                         { label: 'SenseNova', value: 'SenseNova' },
                                                         // { label: 'CrofAI', value: 'CrofAI' }, // Cleanup
                                                         // { label: 'Poolside', value: 'Poolside' }, // Gone, Public inference platform shutdown
