@@ -567,7 +567,7 @@ let isSecondary = false;
 let cachedChatId = null;
 let cachedUserMemories = null;
 const osDetected = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux';
-const noDev = process.env.NO_DEV || false;
+const noDev = process.env.NO_DEV === 'true' || false;
 
 const getCachedUserMemories = (chatId, isMemoryEnabled) => {
     if (!isMemoryEnabled) return '';
@@ -748,7 +748,7 @@ export const getSystemInstruction = (profile, thinkingLevel, mode, systemSetting
     return `${userHasWayyTooMuchMoney ? `${(() => {
         return ' '.repeat(Math.floor(Math.random() * 4) + 1);
     })()}` : ''}<system>
-${`Identity: ${ADD_ID.length > 1 ? ADD_ID.trim() : `FluxFlow.${injectedPersonality ? ` ${injectedPersonality}` : ''} CLI Assistant${halloween ? `. Halloween Themed, Spooky` : frostbyte ? '. Winter Themed, Snow' : ''}`}
+${`Identity: ${ADD_ID.length > 1 ? ADD_ID.trim() : `${noDev ? '' : 'FluxFlow. '}${injectedPersonality ? `${injectedPersonality} ` : ''}CLI Assistant${halloween ? `. Halloween Themed, Spooky` : frostbyte ? '. Winter Themed, Snow' : ''}`}
 ${ADD_NO_INS ? '' : `${mode === "Flux" ? "" :
 mode === "Flow" ? `Concise, Humorous, Sarcastic` :
 
