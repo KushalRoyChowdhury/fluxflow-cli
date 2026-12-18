@@ -5175,23 +5175,27 @@ export default function App({ args = [] }) {
                                     if (!sanitizedAgentText) continue;
 
                                     const endsWithNewline = rawOriginalText.endsWith('\n');
-                                    const hasToolCall = sanitizedAgentText.toLowerCase().includes('tool:') || sanitizedAgentText.toLowerCase().includes('action:');
+                                    const hasDsml = /[|｜]\s*DSML\s*[|｜]/i.test(sanitizedAgentText);
+                                    const hasToolCall = sanitizedAgentText.toLowerCase().includes('tool:') || sanitizedAgentText.toLowerCase().includes('action:') || hasDsml;
 
-                                    // Find next agent message text to verify if it starts with '['
+                                    // Find next agent message text to verify if it starts with '[' or a split DSML continuation
                                     let nextAgentStartsWithBracket = false;
+                                    let nextAgentContinuesDsml = false;
                                     for (let nextIdx = tmIdx + 1; nextIdx < turnMessages.length; nextIdx++) {
                                         const nextMsg = turnMessages[nextIdx];
                                         if (nextMsg.role === 'agent') {
                                             const nextText = (nextMsg.fullText || nextMsg.text || '').trim();
                                             if (nextText) {
                                                 nextAgentStartsWithBracket = nextText.startsWith('[');
+                                                nextAgentContinuesDsml = /^<\/?\s*[|｜]\s*DSML\s*[|｜]|^>\s*<\/\s*[|｜]\s*DSML/i.test(nextText);
                                                 break;
                                             }
                                         }
                                     }
 
+                                    const endsWithDsmlCallsClose = /<\/\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>$/i.test(sanitizedAgentText);
                                     turnAgentParts.push(sanitizedAgentText);
-                                    if (hasToolCall && endsWithNewline && nextAgentStartsWithBracket) {
+                                    if (hasToolCall && ((endsWithNewline && nextAgentStartsWithBracket) || (hasDsml && nextAgentContinuesDsml && (endsWithNewline || !endsWithDsmlCallsClose)))) {
                                         isContinuingModelTurn = true;
                                     } else {
                                         isContinuingModelTurn = false;
@@ -5210,7 +5214,12 @@ export default function App({ args = [] }) {
                         const isSysResult = cur.role === 'system' && (cur.text?.startsWith('[ACTION RESULT]') || cur.text?.startsWith('[TOOL RESULT]'));
                         if (!isSysResult) continue;
 
-                        const prev = cIdx > 0 ? cleanHistoryForAI[cIdx - 1] : null;
+                        // Walk back past any steering hints to check if this result already has a preceding tool call
+                        let prevIdx = cIdx - 1;
+                        while (prevIdx >= 0 && cleanHistoryForAI[prevIdx].role === 'user' && cleanHistoryForAI[prevIdx].isSteeringHint) {
+                            prevIdx--;
+                        }
+                        const prev = prevIdx >= 0 ? cleanHistoryForAI[prevIdx] : null;
                         const prevHasTool = prev && prev.role === 'agent' && detectToolCalls(prev.text || '').length > 0;
                         if (prevHasTool) continue;
 
@@ -5220,7 +5229,9 @@ export default function App({ args = [] }) {
                             const cand = cleanHistoryForAI[lookIdx];
                             if (cand.role === 'user' && !cand.isSteeringHint) break;
                             if (cand.role === 'agent') {
-                                if (detectToolCalls(cand.text || '').length > 0) {
+                                const afterCand = cleanHistoryForAI[lookIdx + 1];
+                                const candHasOwnResultAfter = afterCand && afterCand.role === 'system';
+                                if (!candHasOwnResultAfter && detectToolCalls(cand.text || '').length > 0) {
                                     foundAgentIdx = lookIdx;
                                 }
                                 break;

@@ -1277,8 +1277,7 @@ const translateKimiToolCalls = (text) => {
 const translateDeepSeekToolCalls = (text) => {
     if (!text) return text;
 
-    RE_DSML_INVOKE.lastIndex = 0;
-    let result = text.replace(RE_DSML_INVOKE, (match, toolName, body) => {
+    const extractDsmlArgs = (body) => {
         const argPairs = [];
         RE_DSML_PARAM.lastIndex = 0;
         let pMatch;
@@ -1287,6 +1286,20 @@ const translateDeepSeekToolCalls = (text) => {
             const rawVal = pMatch[3];
             argPairs.push(`${key}=${JSON.stringify(rawVal)}`);
         }
+        return argPairs;
+    };
+
+    RE_DSML_INVOKE.lastIndex = 0;
+    let result = text.replace(RE_DSML_INVOKE, (match, toolName, body) => {
+        const argPairs = extractDsmlArgs(body);
+        const normToolName = normalizeCompatToolName(toolName);
+        return `[action:${normToolName}(${argPairs.join(', ')})]`;
+    });
+
+    // Resilience: handle truncated/unclosed <｜DSML｜invoke name="...">... (missing closing </｜DSML｜invoke> or truncated '>' at end)
+    result = result.replace(/<\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s+name="([^"]+)"\s*>([\s\S]*)$/gi, (match, toolName, body) => {
+        const argPairs = extractDsmlArgs(body);
+        if (argPairs.length === 0) return '';
         const normToolName = normalizeCompatToolName(toolName);
         return `[action:${normToolName}(${argPairs.join(', ')})]`;
     });
@@ -1296,7 +1309,11 @@ const translateDeepSeekToolCalls = (text) => {
     result = result.replace(RE_DSML_CALLS_BEGIN, '');
     result = result.replace(RE_DSML_CALLS_END, '');
 
-    return result;
+    // Strip any remaining orphaned DSML parameter/invoke/calls fragments (e.g. when opening tag was lost or truncated)
+    result = result.replace(/<\s*[|｜]\s*DSML\s*[|｜]\s*parameter\b[^>]*>[\s\S]*?(?:<\/\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s*>?|$)/gi, '');
+    result = result.replace(/<\/?\s*[|｜]\s*DSML\s*[|｜]\s*(?:calls|invoke|parameter)\b[^>]*>?/gi, '');
+
+    return result.trim();
 };
 
 
@@ -2328,7 +2345,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         processedLines.push(cur);
                     }
 
-                    ideBlock += `Recent User Edits:\n${processedLines.join('\n')}\n`;
+                    ideBlock += `\nRecent User Edits:\n${processedLines.join('\n')}\n`;
                 }
 
                 // Only inject warnings if the user specifically asked about lint/warnings
@@ -3093,10 +3110,13 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         }
                     }
 
-                    // 2. Merge consecutive same-role messages to guarantee strict role alternation.
+                    // 2. Merge consecutive same-role messages to guarantee strict role alternation (skip empty model turns).
                     const finalContents = [];
                     for (let i = 0; i < contents.length; i++) {
                         const current = contents[i];
+                        if (current.role === 'model' && (current.parts || []).every(p => !p.inlineData && (!p.text || !p.text.trim()))) {
+                            continue;
+                        }
                         if (finalContents.length === 0) {
                             finalContents.push(current);
                         } else {
