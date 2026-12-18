@@ -4364,10 +4364,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     const url = parseArgs(toolCall.args, ['url']).url || null;
                                     label = `${url ? '✔' : '✘'}  Visited: ${url ? url : 'No Source'}`;
                                 } else if (normToolName === 'view_file') {
-                                    const { path: targetPath, StartLine, EndLine, start_line, end_line, startLine, endLine } = parseArgs(toolCall.args, ['path', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine']);
+                                    const { path: targetPath, StartLine, EndLine, start_line, end_line, startLine, endLine, offset, limit } = parseArgs(toolCall.args, ['path', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine', 'offset', 'limit']);
 
-                                    const rawStart = StartLine || start_line || startLine;
-                                    const rawEnd = EndLine || end_line || endLine;
+                                    const rawStart = StartLine || start_line || startLine || offset;
+                                    const parsedOffset = parseInt(offset);
+                                    const parsedLimit = parseInt(limit);
+                                    const rawEnd = EndLine || end_line || endLine || (!isNaN(parsedLimit) ? ((isNaN(parsedOffset) ? 0 : parsedOffset) + parsedLimit) : undefined);
 
                                     const sLine = parseInt(rawStart) || 1;
                                     const eLine = parseInt(rawEnd) || (rawStart ? (sLine + 800) : 800);
@@ -6451,7 +6453,7 @@ Current Time: ${time}
             }
 
             else if (normalizedToolName === 'view_file' || normalizedToolName === 'viewfile' || normalizedToolName === 'readfile') {
-                const path = parseArgs(toolCall.args, ['path', 'targetPath', 'file', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine']).path || '';
+                const path = parseArgs(toolCall.args, ['path', 'targetPath', 'file', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine', 'offset', 'limit']).path || '';
                 label = `✔ \x1b[95mRead\x1b[0m: ${path.replaceAll('\\', '/')}`;
             }
 

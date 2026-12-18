@@ -136,11 +136,13 @@ const findSkillSubFile = (skillDir, subPath) => {
  * Reads a file, optionally within a specific line range.
  */
 export const view_file = async (args, context = {}) => {
-    let { path: targetPath, StartLine, EndLine, start_line, end_line, startLine, endLine } = parseArgs(args, ['path', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine']);
+    let { path: targetPath, StartLine, EndLine, start_line, end_line, startLine, endLine, offset, limit } = parseArgs(args, ['path', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine', 'offset', 'limit']);
 
     // Normalize argument names and apply dynamic paging logic
-    const sLine = parseInt(StartLine || start_line || startLine);
-    const eLine = parseInt(EndLine || end_line || endLine);
+    const parsedOffset = parseInt(offset);
+    const parsedLimit = parseInt(limit);
+    const sLine = parseInt(StartLine || start_line || startLine || offset);
+    const eLine = parseInt(EndLine || end_line || endLine || (!isNaN(parsedLimit) ? ((isNaN(parsedOffset) ? 0 : parsedOffset) + parsedLimit) : undefined));
 
     const startProvided = !isNaN(sLine);
     const endProvided = !isNaN(eLine);
