@@ -1275,45 +1275,173 @@ const translateKimiToolCalls = (text) => {
 };
 
 const translateDeepSeekToolCalls = (text) => {
-    if (!text) return text;
+    if (!text || !text.includes('DSML')) return text;
 
-    const extractDsmlArgs = (body) => {
-        const argPairs = [];
-        RE_DSML_PARAM.lastIndex = 0;
-        let pMatch;
-        while ((pMatch = RE_DSML_PARAM.exec(body)) !== null) {
-            const key = pMatch[1];
-            const rawVal = pMatch[3];
-            argPairs.push(`${key}=${JSON.stringify(rawVal)}`);
-        }
-        return argPairs;
+    // Lightweight recursive-descent parser for DeepSeek DSML grammar:
+    //   Calls     := <｜DSML｜calls> (Invoke | stray)* </｜DSML｜calls>?
+    //   Invoke    := <｜DSML｜invoke name="..."> (Parameter | stray)* </｜DSML｜invoke>?
+    //   Parameter := <｜DSML｜parameter name="..." ...> Value </｜DSML｜parameter>?
+    const RE_DSML_TAG = /<(\/?)\s*｜\s*DSML\s*｜\s*(calls|function_calls|invoke|parameter)\b([^>]*)>/gi;
+    const RE_ATTR_NAME = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
+
+    const nextTagFrom = (pos) => {
+        RE_DSML_TAG.lastIndex = pos;
+        const m = RE_DSML_TAG.exec(text);
+        if (!m) return null;
+        const nameMatch = RE_ATTR_NAME.exec(m[3] || '');
+        return {
+            start: m.index,
+            end: m.index + m[0].length,
+            isClose: m[1] === '/',
+            tag: m[2].toLowerCase(),
+            name: nameMatch ? (nameMatch[1] ?? nameMatch[2] ?? '') : ''
+        };
     };
 
-    RE_DSML_INVOKE.lastIndex = 0;
-    let result = text.replace(RE_DSML_INVOKE, (match, toolName, body) => {
-        const argPairs = extractDsmlArgs(body);
-        const normToolName = normalizeCompatToolName(toolName);
-        return `[action:${normToolName}(${argPairs.join(', ')})]`;
-    });
+    const parseParameter = (openTag, pos) => {
+        const closeTag = nextTagFrom(pos);
+        if (!closeTag) {
+            // Truncated parameter at EOF: capture value up to any trailing partial '<...DSML' tag
+            const partialIdx = text.indexOf('<', pos);
+            const rawVal = partialIdx !== -1 && /<\s*\/?\s*｜\s*DSML/i.test(text.slice(partialIdx))
+                ? text.slice(pos, partialIdx)
+                : text.slice(pos);
+            return { key: openTag.name, val: rawVal, nextPos: text.length };
+        }
+        if (closeTag.isClose && closeTag.tag === 'parameter') {
+            return { key: openTag.name, val: text.slice(pos, closeTag.start), nextPos: closeTag.end };
+        }
+        // Unclosed parameter before another DSML tag: recover value up to the next tag
+        return { key: openTag.name, val: text.slice(pos, closeTag.start), nextPos: closeTag.start };
+    };
 
-    // Resilience: handle truncated/unclosed <｜DSML｜invoke name="...">... (missing closing </｜DSML｜invoke> or truncated '>' at end)
-    result = result.replace(/<\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s+name="([^"]+)"\s*>([\s\S]*)$/gi, (match, toolName, body) => {
-        const argPairs = extractDsmlArgs(body);
-        if (argPairs.length === 0) return '';
-        const normToolName = normalizeCompatToolName(toolName);
-        return `[action:${normToolName}(${argPairs.join(', ')})]`;
-    });
+    const parseInvoke = (openTag, pos) => {
+        const argPairs = [];
+        let cursor = pos;
+        let sawClose = false;
 
-    RE_DSML_CALLS_BEGIN.lastIndex = 0;
-    RE_DSML_CALLS_END.lastIndex = 0;
-    result = result.replace(RE_DSML_CALLS_BEGIN, '');
-    result = result.replace(RE_DSML_CALLS_END, '');
+        while (cursor < text.length) {
+            const t = nextTagFrom(cursor);
+            if (!t) {
+                cursor = text.length;
+                break;
+            }
+            if (!t.isClose && t.tag === 'parameter') {
+                const param = parseParameter(t, t.end);
+                if (param.key) {
+                    argPairs.push(`${param.key}=${JSON.stringify(param.val)}`);
+                }
+                cursor = param.nextPos;
+            } else if (t.isClose && t.tag === 'invoke') {
+                sawClose = true;
+                cursor = t.end;
+                break;
+            } else if (
+                (!t.isClose && (t.tag === 'invoke' || t.tag === 'calls' || t.tag === 'function_calls')) ||
+                (t.isClose && (t.tag === 'calls' || t.tag === 'function_calls'))
+            ) {
+                // Missing </invoke> before next invoke or </calls>
+                cursor = t.start;
+                break;
+            } else {
+                cursor = t.end;
+            }
+        }
 
-    // Strip any remaining orphaned DSML parameter/invoke/calls fragments (e.g. when opening tag was lost or truncated)
-    result = result.replace(/<\s*[|｜]\s*DSML\s*[|｜]\s*parameter\b[^>]*>[\s\S]*?(?:<\/\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s*>?|$)/gi, '');
-    result = result.replace(/<\/?\s*[|｜]\s*DSML\s*[|｜]\s*(?:calls|invoke|parameter)\b[^>]*>?/gi, '');
+        if (!openTag.name || (argPairs.length === 0 && !sawClose)) {
+            return { action: '', nextPos: cursor };
+        }
+        const normToolName = normalizeCompatToolName(openTag.name);
+        return { action: `[action:${normToolName}(${argPairs.join(', ')})]`, nextPos: cursor };
+    };
 
-    return result.trim();
+    const parseCalls = (pos) => {
+        const actions = [];
+        let cursor = pos;
+
+        while (cursor < text.length) {
+            const t = nextTagFrom(cursor);
+            if (!t) {
+                cursor = text.length;
+                break;
+            }
+            if (!t.isClose && t.tag === 'invoke') {
+                const inv = parseInvoke(t, t.end);
+                if (inv.action) actions.push(inv.action);
+                cursor = inv.nextPos;
+            } else if (t.isClose && (t.tag === 'calls' || t.tag === 'function_calls')) {
+                cursor = t.end;
+                break;
+            } else if (!t.isClose && t.tag === 'parameter') {
+                // Orphaned parameter inside <calls>: consume & discard
+                const param = parseParameter(t, t.end);
+                cursor = param.nextPos;
+            } else {
+                cursor = t.end;
+            }
+        }
+
+        return { output: actions.join('\n'), nextPos: cursor };
+    };
+
+    // Walk document while preserving code fences / inline backticks
+    let out = '';
+    let i = 0;
+    while (i < text.length) {
+        if (text[i] === '`') {
+            let tickLen = 0;
+            while (i + tickLen < text.length && text[i + tickLen] === '`') tickLen++;
+            const fence = '`'.repeat(tickLen);
+            const closeIdx = text.indexOf(fence, i + tickLen);
+            if (closeIdx !== -1) {
+                out += text.slice(i, closeIdx + tickLen);
+                i = closeIdx + tickLen;
+                continue;
+            } else {
+                out += fence;
+                i += tickLen;
+                continue;
+            }
+        }
+
+        const t = nextTagFrom(i);
+        if (!t) {
+            // Strip any trailing truncated DSML tag fragment at EOF (e.g. "<｜DSML｜invoke name=\"read\"")
+            const tail = text.slice(i);
+            const truncIdx = tail.search(/<\s*\/?\s*｜\s*DSML\b[^>]*$/i);
+            out += truncIdx !== -1 ? tail.slice(0, truncIdx) : tail;
+            break;
+        }
+
+        // Preserve prose before the DSML tag (unless it's inside a code span we haven't reached yet)
+        const tickBefore = text.indexOf('`', i);
+        if (tickBefore !== -1 && tickBefore < t.start) {
+            out += text.slice(i, tickBefore);
+            i = tickBefore;
+            continue;
+        }
+
+        out += text.slice(i, t.start);
+
+        if (!t.isClose && (t.tag === 'calls' || t.tag === 'function_calls')) {
+            const parsed = parseCalls(t.end);
+            out += parsed.output;
+            i = parsed.nextPos;
+        } else if (!t.isClose && t.tag === 'invoke') {
+            const inv = parseInvoke(t, t.end);
+            out += inv.action;
+            i = inv.nextPos;
+        } else if (!t.isClose && t.tag === 'parameter') {
+            // Orphaned top-level parameter: consume & discard
+            const param = parseParameter(t, t.end);
+            i = param.nextPos;
+        } else {
+            // Orphaned closing tag (e.g. </｜DSML｜calls>, </｜DSML｜invoke>): discard
+            i = t.end;
+        }
+    }
+
+    return out.trim();
 };
 
 
@@ -3736,10 +3864,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 const endIdx = remaining.indexOf('[[END]]');
                                 const kimiSectionIdx = remaining.indexOf('<|tool_calls_section_begin|>');
                                 const kimiCallIdx = remaining.indexOf('<|tool_call_begin|>');
-                                const dsmlCallsIdx = remaining.indexOf('<｜DSML｜calls>');
-                                const dsmlCallsAsciiIdx = remaining.indexOf('<|DSML|calls>');
-                                const dsmlInvokeIdx = remaining.indexOf('<｜DSML｜invoke');
-                                const dsmlInvokeAsciiIdx = remaining.indexOf('<|DSML|invoke');
+                                const dsmlCallsIdx = remaining.search(/<\s*｜\s*DSML\s*｜\s*(?:calls|function_calls)\s*>/i);
+                                const dsmlInvokeIdx = remaining.search(/<\s*｜\s*DSML\s*｜\s*invoke\b/i);
 
                                 // Find the earliest occurrence of any tag
                                 const indices = [
@@ -3749,9 +3875,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     { type: 'kimi_section', idx: kimiSectionIdx, start: '<|tool_calls_section_begin|>', end: '<|tool_calls_section_end|>' },
                                     { type: 'kimi_call', idx: kimiCallIdx, start: '<|tool_call_begin|>', end: '<|tool_call_end|>' },
                                     { type: 'dsml_calls', idx: dsmlCallsIdx, start: '<｜DSML｜calls>', end: '</｜DSML｜calls>' },
-                                    { type: 'dsml_calls_ascii', idx: dsmlCallsAsciiIdx, start: '<|DSML|calls>', end: '</|DSML|calls>' },
-                                    { type: 'dsml_invoke', idx: dsmlInvokeIdx, start: '<｜DSML｜invoke', end: '</｜DSML｜invoke>' },
-                                    { type: 'dsml_invoke_ascii', idx: dsmlInvokeAsciiIdx, start: '<|DSML|invoke', end: '</|DSML|invoke>' }
+                                    { type: 'dsml_invoke', idx: dsmlInvokeIdx, start: '<｜DSML｜invoke', end: '</｜DSML｜invoke>' }
                                 ].filter(i => i.idx !== -1).sort((a, b) => a.idx - b.idx);
 
                                 if (indices.length > 0) {
@@ -3840,6 +3964,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 let endIdx = -1;
                                 let needsParenRepair = false;
                                 let endTag = cfg ? cfg.endTag : ']';
+                                let matchedEndLen = endTag.length;
                                 if (activeBufferType === 'tool' || activeBufferType === 'action') {
                                     let balance = 0;
                                     let inString = null;
@@ -3883,12 +4008,21 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             }
                                         }
                                     }
+                                } else if (activeBufferType?.startsWith('dsml_')) {
+                                    const dsmlCloseRe = activeBufferType.startsWith('dsml_calls')
+                                        ? /<\/\s*｜\s*DSML\s*｜\s*(?:calls|function_calls)\s*>/i
+                                        : /<\/\s*｜\s*DSML\s*｜\s*invoke\s*>/i;
+                                    const cm = dsmlCloseRe.exec(combined);
+                                    if (cm) {
+                                        endIdx = cm.index;
+                                        matchedEndLen = cm[0].length;
+                                    }
                                 } else {
                                     endIdx = combined.indexOf(endTag);
                                 }
 
                                 if (endIdx !== -1) {
-                                    const endLen = endTag.length;
+                                    const endLen = matchedEndLen;
                                     let fullMatch = combined.substring(0, endIdx + endLen);
                                     if (needsParenRepair && fullMatch.endsWith(']')) {
                                         fullMatch = fullMatch.slice(0, -1) + ')]';
