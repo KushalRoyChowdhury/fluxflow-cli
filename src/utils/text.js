@@ -1258,6 +1258,8 @@ export const isInsideBacktick = (str, idx) => {
     }
     return false;
 };
+const REGEX_DSML_CALLS = /<\s*[|｜]\s*DSML\s*[|｜]\s*(calls|invoke)\b[\s\S]*?(?:<\/\s*[|｜]\s*DSML\s*[|｜]\s*\1\s*>|$)/gi;
+const REGEX_DSML_STRAY = /<\/?\s*[|｜]\s*DSML\b[^>\r\n]*(?:>|$)/gi;
 const REGEX_CLEAN_SIGNALS = /<system>[\s\S]*?<\/system>|<answer>[\s\S]*?(?:<\/answer>|$)|\[(?:TOOL|ACTION) RESULTS?\]:?\s*|\[\s*turn\s*:\s*(continue|finish)\s*\]|\[\[END\]\]|\[\s*turn\s*:?.*?$|\n\s*turn\s*:?.*?$|\[\s*(?:turn|TOOL|ACTION).*?$|\n\nResponded on .*|\n\n\[Prompted on: .*\]|@\[TerminalName:.*?, ProcessId:.*?\]/gm;
 const REGEX_ARROWS_ALL = /(\$?\\?\/?\\rightarrow\$?|\$\\rightarrow\$)|(\$?\\?\/?\\leftarrow\$?|\$\\leftarrow\$)|(\$?\\?\/?\\uparrow\$?|\$\\uparrow\$)|(\$?\\?\/?\\downarrow\$?|\$\\downarrow\$)|(\$?\\?\/?\\leftrightarrow\$?|\$\\leftrightarrow\$)/gi;
 const REGEX_TOOLS = /\b(write_file|update_file|read_folder|view_file|exec_command|web_search|web_scrape|search_keyword|write_pdf|write_docx|generate_image)\b/gi;
@@ -1418,6 +1420,11 @@ export const cleanSignals = (text, role = 'agent') => {
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
         result = result.replace(/(?:\r?\n|^)\s*=\s*["'][^"'\n]*["'][\s\S]*?\s*\)?\]\s*/g, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '\n');
+        // Strip raw DeepSeek DSML tool calls (complete, streaming/unclosed, or stray tags)
+        result = result.replace(REGEX_DSML_CALLS, (match, _tag, offset, str) =>
+            (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
+        result = result.replace(REGEX_DSML_STRAY, (match, offset, str) =>
+            (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
     }
 
     // Consolidated regex pass eliminates string allocations scaling linearly with replace rules
