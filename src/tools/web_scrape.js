@@ -54,7 +54,7 @@ export const web_scrape = async (args) => {
             page = await browser.newPage();
 
             // 2. Set Realistic Identity
-            await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.36 Safari/537.36');
+            await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Safari/537.36');
             await page.setViewport({ width: 1920, height: 1440 });
 
             // 3. Jitter Delay

@@ -27,7 +27,7 @@ export const checkPuppeteerReady = async () => {
     return false;
 };
 
-export const CHROME_PINNED_VERSION = '158.0.8127.36';
+export const CHROME_PINNED_VERSION = '159.0.8154.107';
 
 /**
  * Automates the installation of the required Chromium browser (Version 148.0.7778.178).

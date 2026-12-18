@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const DEFAULT_CHROME_VERSION = '158.0.8127.36';
+const DEFAULT_CHROME_VERSION = '159.0.8154.107';
 const DEFAULT_CACHE_DIR = path.join(os.homedir(), '.cache', 'puppeteer');
 
 /**
@@ -191,7 +191,7 @@ function findSystemBrowser() {
  * @returns {string}
  */
 export function getInstallCommand() {
-    return 'npx @puppeteer/browsers install chrome@158.0.8127.36';
+    return 'npx @puppeteer/browsers install chrome@159.0.8154.107';
 }
 
 /**

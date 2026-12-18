@@ -15,7 +15,7 @@ export const TOOLS_MD = `# FluxFlow Tool Reference
 
 ## 2. Web & Communication
 * WebSearch(query, aiMode?, limit?) → Live web search + AI summary
-* WebScrape(url) → Extract markdown from URL. JS hydration via Chromium v158
+* WebScrape(url) → Extract markdown from URL. JS hydration
 * AskUser(question, optionA..D?) → Interactive prompt to user ("title::desc"); alias: Ask
 
 ## 3. Sub-Agents
