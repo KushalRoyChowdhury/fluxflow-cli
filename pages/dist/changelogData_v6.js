@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.4.0": {
+        "note": "DECEMBER 19",
+        "added": [],
+        "changed": [
+            "Improved DSML compatibility for DeepSeek *[Experimental]*."
+        ],
+        "fixes": []
+    },
     "6.3.0": {
         "note": "DECEMBER 18",
         "added": [],
