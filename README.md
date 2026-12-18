@@ -22,15 +22,15 @@ Whether you need a conversational partner or an autonomous developer that can wr
 ## ✨ Features
 
 - **Multi-Provider Support**: Choose your preferred engine!
-  - **Google GenAI**
+  - **Gemini**
   - **DeepSeek**
   - **NVIDIA**
   - **Ollama**
   - **Mistral**
-  - **CrofAI** (*Removed from v4.16 onwards*)
-  - **InferX**
+  - **CrofAI** (*Removed from v4.16+*)
+  - **InferX** (*Removed from v6.3+*)
   - **SenseNovaAI**
-  - **Poolside** (*Removed due to provider inference shutdown*)
+  - **Poolside** (*Removed from v5.2+*)
   - **Token Harbor**
   - **APInex**
   - **CoArena AI**
@@ -41,6 +41,10 @@ Whether you need a conversational partner or an autonomous developer that can wr
   - **Experimental Labs** (*Experimental*)
   - **AIHubMix** (*Experimental*)
   - **OpenRouter** (*Experimental*)
+
+> *Removals are due to Platform/Company shutdown. Search online for details.*
+
+---
 
 - **High-Fidelity IDE Companion**: Flux Flow now pairs with a dedicated VS Code extension to bridge the gap between terminal and editor:
   - **Surgical Diagnostic Sync**: The agent has "Red Squiggle Radar"—it proactively detects errors across your entire workspace and offers a "Magic Wand" fix button.

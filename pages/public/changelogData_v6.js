@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.3.0": {
+        "note": "DECEMBER 18",
+        "added": [],
+        "changed": [
+            "Removed provider support 'InferX' due to shutdown."
+        ],
+        "fixes": []
+    },
     "6.2.0": {
         "note": "DECEMBER 18",
         "added": [
