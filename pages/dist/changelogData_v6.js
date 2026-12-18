@@ -1,4 +1,14 @@
 export const changelogData_v = {
+    "6.5.0": {
+        "note": "DECEMBER 19",
+        "added": [],
+        "changed": [
+            "Improved stability with DSML translation."
+        ],
+        "fixes": [
+            "Fix turn context counting logic when DSML blocks appear mid-context."
+        ]
+    },
     "6.4.0": {
         "note": "DECEMBER 19",
         "added": [],
