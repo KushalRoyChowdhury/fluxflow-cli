@@ -1,46 +1,27 @@
 import fs from 'fs';
 import path from 'path';
 import { parseArgs } from '../utils/arg_parser.js';
-import { start } from 'repl';
+import { DEFAULT_EXCLUDES, getGitignoreExcludes } from '../utils/paths.js';
 
-const EXCLUDED_DIRS = new Set([
-    // Version control, package managers & build clutter
-    '.git', 'node_modules', '.gemini', 'dist', 'build', '.next', 'out',
-    '.cache', 'bin', 'obj', 'vendor', 'venv', '.idea', '.gradle',
-    '.terraform', 'target', 'coverage', '.vscode',
-    '.svn', '.hg', '.fslckout', '.github', '.gitlab', '.circleci',
-    '.gitea', '.gitee', '.lerna', '.changeset', '.nx',
-    '.npm', '.yarn', '.pnpm-store', '.expo', '.nuxt', '.svelte-kit',
-    '.docusaurus', '.turbo', '.vercel', 'bower_components', '.netlify',
-    '.vuepress', '.quasar', '.output', '.angular', 'jspm_packages',
-    '.parcel-cache', '.rollup.cache', '.rspack', '.vitepress',
-    '__pycache__', '.pytest_cache', '.mypy_cache', '.tox', '.poetry',
-    'env', 'vhdl', '.ipynb_checkpoints', '.jupyter', '.conda', '.pdm-build',
-    '.bundle', '.yardoc', '.metadata', 'App_Data', 'ClientBin',
-    '.cargo', '.rustc_info', '.go', 'Godeps', '_vendor', '.rake_tasks',
-    'CMakefiles', '.wakatime',
-    '.dart_tool', '.fvm', '.cocoapods', 'Pods', '.pub-cache',
-    '.symlinks', 'DerivedData', '.xcworkspace',
-    '.serverless', '.aws', '.gcloud', '.azure', '.kube',
-    '.vagrant', '.docker', 'postgres-data', 'redis-data', 'mongo-data',
-    '.Spotlight-V100', '.Trashes', '$RECYCLE.BIN',
-    'System Volume Information', '.DocumentRevisions-V100', '.fseventsd',
-    'AppData', 'Application Data', 'Local', 'LocalLow', 'Roaming',
-    '$WinREAgent', '$WINDOWS.~BT', '$WINDOWS.~WS', 'scw', 'System32', 'SysWOW64',
-    '.AppleDouble', '.AppleDB', '.AppleDesktop', '_CodeSignature',
-    '.cmio', '.LSOverride', '.localized', '.TemporaryItems',
-    '.Trash', '.Trash-0', '.Trash-1000', '.gvfs', '.local', '.config',
-    '.dbus', '.fontconfig', '.snap', '.var', '.lost+found', 'lost+found',
-    '.thumb', '.thumbnails',
-    'EFI', 'boot', 'grub',
-    'logs', 'log', '.nyc_output', '.sonar', '.ruff_cache', '.VSCodeCounter', '.skills', 'skills'
-]);
-
-const isExcludedDir = (dirName, allowSkills = false) => {
-    if (allowSkills && (dirName.includes('skills') || dirName.includes('.skills') || dirName.includes('skill')|| dirName.includes('.skill'))) {
+const isExcludedDir = (dirName, allowSkills = false, excludeSet = null, relPath = '') => {
+    const lowerName = dirName.toLowerCase();
+    if (allowSkills && lowerName.includes('skill')) {
         return false;
     }
-    return EXCLUDED_DIRS.has(dirName) || dirName.startsWith('.pnpm');
+    if (lowerName.startsWith('.pnpm')) {
+        return true;
+    }
+    if (!excludeSet) return false;
+    if (excludeSet.has(lowerName)) {
+        return true;
+    }
+    if (relPath) {
+        const lowerRel = relPath.replace(/\\/g, '/').toLowerCase();
+        if (excludeSet.has(lowerRel)) {
+            return true;
+        }
+    }
+    return false;
 };
 
 const formatMtime = (d) => {
@@ -180,6 +161,11 @@ export const read_folder = async (args) => {
         }
 
         // Recursive tree traversal (recurseDepth 1..3)
+        const excludeSet = new Set([
+            ...DEFAULT_EXCLUDES,
+            ...getGitignoreExcludes(process.cwd()),
+            ...(absolutePath !== process.cwd() ? getGitignoreExcludes(absolutePath) : [])
+        ].map(ex => ex.toLowerCase()));
         let totalDirectories = 0;
         let totalFiles = 0;
         let totalItemsScanned = 0;
@@ -232,7 +218,8 @@ export const read_folder = async (args) => {
 
                 lines.push(`${indent}${subDir.name}/`);
 
-                if (currentDepth < recurseDepth && !isExcludedDir(subDir.name, allowSkills)) {
+                const relDirPath = path.relative(absolutePath, subDir.fullPath);
+                if (currentDepth < recurseDepth && !isExcludedDir(subDir.name, allowSkills, excludeSet, relDirPath)) {
                     const childLines = buildTree(subDir.fullPath, currentDepth + 1, depth + 1);
                     lines.push(...childLines);
                 }
