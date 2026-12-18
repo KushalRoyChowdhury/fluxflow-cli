@@ -140,6 +140,50 @@ const TOOL_MAP = {
     Wait: loadWait
 };
 
+// Semantic / common shorthand mappings for smarter suggestions
+export const ALIAS_MAP = {
+    'read': 'ReadFile',
+    'view': 'ReadFile',
+    'viewfile': 'ReadFile',
+    'write': 'WriteFile',
+    'edit': 'PatchFile',
+    'patch': 'PatchFile',
+    'update': 'PatchFile',
+    'updatefile': 'PatchFile',
+    'exec': 'Run',
+    'command': 'Run',
+    'bash': 'Run',
+    'shell': 'Run',
+    'powershell': 'Run',
+    'search': 'CodeSearch',
+    'grep': 'CodeSearch',
+    'find': 'FindFile',
+    'findfile': 'FindFile',
+    'searchkeyword': 'CodeSearch',
+    'folder': 'ReadFolder',
+    'ls': 'ReadFolder',
+    'dir': 'ReadFolder',
+    'list': 'ReadFolder',
+    'ask': 'AskUser',
+    'question': 'AskUser',
+    'pdf': 'WritePDF',
+    'docx': 'WriteDoc',
+    'doc': 'WriteDoc',
+    'word': 'WriteDoc',
+    'screenshot': 'RecaptureScreen',
+    'screen': 'RecaptureScreen',
+    'recapture': 'RecaptureScreen',
+    'type': 'KeyboardTyping',
+    'typing': 'KeyboardTyping',
+    'keyboard': 'KeyboardTyping',
+    'press': 'KeyPress',
+    'key': 'KeyPress',
+    'todo': 'Goal',
+    'task': 'Goal',
+    'subagent': 'Invoke',
+    'agent': 'InvokeSync'
+};
+
 /**
  * Dispatches a tool call to the appropriate module.
  * @param {string} toolName - The name of the tool to call.
@@ -189,50 +233,6 @@ export const dispatchTool = async (toolName, args, context = {}) => {
             'Click', 'Drag', 'Scroll', 'KeyboardTyping', 'KeyPress', 'RecaptureScreen', 'Wait',
             'Invoke', 'InvokeSync', 'Await', 'GetProgress', 'Steer', 'Cancel', 'EmergencyRollback', 'Chat', 'Memory'
         ];
-
-        // Semantic / common shorthand mappings for smarter suggestions
-        const ALIAS_MAP = {
-            'read': 'ReadFile',
-            'view': 'ReadFile',
-            'viewfile': 'ReadFile',
-            'write': 'WriteFile',
-            'edit': 'PatchFile',
-            'patch': 'PatchFile',
-            'update': 'PatchFile',
-            'updatefile': 'PatchFile',
-            'exec': 'Run',
-            'command': 'Run',
-            'bash': 'Run',
-            'shell': 'Run',
-            'powershell': 'Run',
-            'search': 'CodeSearch',
-            'grep': 'CodeSearch',
-            'find': 'FindFile',
-            'findfile': 'FindFile',
-            'searchkeyword': 'CodeSearch',
-            'folder': 'ReadFolder',
-            'ls': 'ReadFolder',
-            'dir': 'ReadFolder',
-            'list': 'ReadFolder',
-            'ask': 'AskUser',
-            'question': 'AskUser',
-            'pdf': 'WritePDF',
-            'docx': 'WriteDoc',
-            'doc': 'WriteDoc',
-            'word': 'WriteDoc',
-            'screenshot': 'RecaptureScreen',
-            'screen': 'RecaptureScreen',
-            'recapture': 'RecaptureScreen',
-            'type': 'KeyboardTyping',
-            'typing': 'KeyboardTyping',
-            'keyboard': 'KeyboardTyping',
-            'press': 'KeyPress',
-            'key': 'KeyPress',
-            'todo': 'Goal',
-            'task': 'Goal',
-            'subagent': 'Invoke',
-            'agent': 'Invoke'
-        };
 
         const cleanInput = normalized.replace(/[^a-z0-9]/g, '');
         let bestMatch = ALIAS_MAP[cleanInput] || null;
@@ -306,4 +306,3 @@ export const isKnownTool = (name) => {
     const clean = name.trim().toLowerCase();
     return Object.keys(TOOL_MAP).some(k => k.toLowerCase() === clean);
 };
-

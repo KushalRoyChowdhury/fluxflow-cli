@@ -8,7 +8,7 @@ import { GoogleGenAI, ThinkingLevel, HarmBlockThreshold, HarmCategory } from '@g
 import { getSystemInstruction, getJanitorInstruction, getMemoryPrompt, localSkills, globalSkills } from './prompts.js';
 import { getTruncatedHistory, loadHistory } from './history.js';
 import { checkQuota, checkQuotaDetailed, incrementUsage, addToUsage, recordTimedUsage, recordCodeChange } from './usage.js';
-import { dispatchTool, isKnownTool } from './tools.js';
+import { dispatchTool, isKnownTool, ALIAS_MAP } from './tools.js';
 import { readEncryptedJson, writeEncryptedJson, readAesEncryptedJson } from './crypto.js';
 import { parseArgs } from './arg_parser.js';
 import { fileURLToPath } from 'url';
@@ -1219,34 +1219,9 @@ const getSanitizedText = (text) => {
     return getContextSafeText(text, true);
 };
 
-const TOOL_PASCAL_MAP = {
-    'patchfile': 'PatchFile',
-    'writefile': 'WriteFile',
-    'readfile': 'ReadFile',
-    'viewfile': 'ReadFile',
-    'read': 'ReadFile',
-    'run': 'Run',
-    'execcommand': 'Run',
-    'searchkeyword': 'SearchKeyword',
-    'codesearch': 'CodeSearch',
-    'code_search': 'CodeSearch',
-    'websearch': 'WebSearch',
-    'webscrape': 'WebScrape',
-    'readfolder': 'ReadFolder',
-    'writepdf': 'WritePDF',
-    'writedoc': 'WriteDoc',
-    'writedocx': 'WriteDoc',
-    'filemap': 'FileMap',
-    'generateimage': 'GenerateImage',
-    'todo': 'Todo',
-    'goal': 'Goal',
-    'askuser': 'AskUser',
-    'ask': 'AskUser'
-};
-
 const normalizeCompatToolName = (toolName) => {
     const cleanKey = toolName.toLowerCase().replace(/_/g, '');
-    if (TOOL_PASCAL_MAP[cleanKey]) return TOOL_PASCAL_MAP[cleanKey];
+    if (ALIAS_MAP[cleanKey]) return ALIAS_MAP[cleanKey];
     return toolName
         .split('_')
         .map(word => word.charAt(0).toUpperCase() + word.slice(1))
@@ -2920,6 +2895,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             leadingThink = leading.fullBlock;
                             text = leading.remainingText;
                         }
+
+                        // Translate raw DeepSeek DSML tool calls back to [action:...] so the model sees our standard format on the next loop
+                        text = translateDeepSeekToolCalls(text);
 
                         if (!text.includes('[tool:') && !text.includes('[action:')) {
                             return (systemSettings?.keepReasoningContext ? leadingThink : '') + text;
