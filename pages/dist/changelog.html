@@ -71,6 +71,20 @@
             display: none;
         }
 
+        /* Wrap raw Markdown output so long lines don't overflow offscreen. */
+        html.search-mode pre {
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+            word-break: break-word;
+            max-width: 100%;
+            box-sizing: border-box;
+            margin: 0;
+            padding: 20px;
+            user-select: text;
+            -moz-user-select: text;
+            -webkit-user-select: text;
+        }
+
         /* While the modal collapses, the page stays hidden and only fades in once
            the shrink is well underway — so the two never visibly overlap. */
         html.deep-link-reveal .container {
