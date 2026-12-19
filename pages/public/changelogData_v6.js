@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.6.0": {
+        "note": "DECEMBER 19",
+        "added": [],
+        "changed": [],
+        "fixes": [
+            "Improved messages DB & runtime architecture to remove turn context bugs. Improvements may not be visually noticable in regular & older sessions but should improve cache hit rates & reduce long context hallucinatons in newer sessions."
+        ]
+    },
     "6.5.0": {
         "note": "DECEMBER 19",
         "added": [],
