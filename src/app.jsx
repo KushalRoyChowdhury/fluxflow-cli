@@ -5719,11 +5719,12 @@ export default function App({ args = [] }) {
                                         setCompletedIndex(prev.length + 1);
                                         const isBtw = hintText.startsWith('/btw');
                                         const cleanText = isBtw ? hintText.replace(/^\/btw\s*/, '') : hintText;
-                                        const prefix = isBtw ? '<question>' : '[STEERING HINT]';
+                                        const prefix = isBtw ? '<question>' : '<steer>';
+                                        const suffix = isBtw ? '</question>' : '</steer>';
                                         return [...prev, {
                                             id: 'hint-' + Date.now(),
                                             role: 'user',
-                                            text: `${prefix} \n${cleanText}`,
+                                            text: `${prefix} ${cleanText} ${suffix}`,
                                             color: systemSettings.theme ? getThemeColors(systemSettings.theme).primary : colors.primary,
                                             isSteeringHint: true,
                                             hintType: isBtw ? 'QUESTION' : 'STEERING HINT',

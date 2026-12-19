@@ -1102,8 +1102,8 @@ export const MessageItem = React.memo(({ msg, showFullThinking, columns = 80, ai
         );
     }
 
-    if (msg.isSteeringHint || (msg.role === 'user' && (msg.text?.startsWith('[STEERING HINT]') || msg.text?.startsWith('<question>')))) {
-        const rawContent = msg.hintContent || (msg.text || '').replace(/^(?:\[STEERING HINT\]|<question>)\s*/i, '').trim();
+    if (msg.isSteeringHint || (msg.role === 'user' && (msg.text?.startsWith('<steer>') || msg.text?.startsWith('<question>')))) {
+        const rawContent = msg.hintContent || (msg.text || '').replace(/^\s*(?:<steer>|<question>)/i, '').replace(/<\/(?:steer|question)>\s*$/i, '').trim();
 
         return (
             <Box flexDirection="column" width={columns - 1} marginBottom={0} marginTop={0}>
