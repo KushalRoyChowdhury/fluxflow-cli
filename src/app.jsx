@@ -863,7 +863,8 @@ export default function App({ args = [] }) {
                     id: 'agent-' + Date.now(),
                     role: 'agent',
                     text: unclosedToolPrefix,
-                    isStreaming: true
+                    isStreaming: true,
+                    turnId: activeStreamingMsgRef.current.turnId
                 };
             } else {
                 activeStreamingMsgRef.current = null;
@@ -5068,6 +5069,53 @@ export default function App({ args = [] }) {
                         return { ...m, text };
                     });
 
+                    const getMsgTimestamp = (m) => {
+                        const match = String(m?.id || '').match(/(?:agent|tool)-(\d+)/);
+                        return match ? Number(match[1]) : 0;
+                    };
+
+                    const sanitizeAgentToolText = (rawTrimmedText) => {
+                        // Omit malformed/unclosed tool call strings entirely using detectToolCalls so they don't pollute context
+                        let sanitizedAgentText = rawTrimmedText;
+                        // Mask code fences (```...```) and inline backticks (`...`) so code examples are 100% ignored
+                        const maskedScanText = maskCodeSpans(sanitizedAgentText);
+                        const toolTriggerRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
+                        const triggerStarts = [];
+                        let m;
+                        while ((m = toolTriggerRegex.exec(maskedScanText)) !== null) {
+                            triggerStarts.push(m.index);
+                        }
+
+                        if (triggerStarts.length > 0) {
+                            const validTools = detectToolCalls(sanitizedAgentText);
+                            const malformedRanges = [];
+
+                            for (let k = 0; k < triggerStarts.length; k++) {
+                                const startIdx = triggerStarts[k];
+                                const nextTriggerIdx = k + 1 < triggerStarts.length ? triggerStarts[k + 1] : sanitizedAgentText.length;
+                                // Check if any valid tool call begins exactly at this trigger index
+                                const matchingValid = validTools.find(vt => vt.fullMatch && sanitizedAgentText.startsWith(vt.fullMatch, startIdx));
+
+                                if (!matchingValid) {
+                                    // Strictly stop eating at the next tool boundary!
+                                    malformedRanges.push({ start: startIdx, end: nextTriggerIdx });
+                                }
+                            }
+
+                            if (malformedRanges.length > 0) {
+                                let cleaned = '';
+                                let lastPos = 0;
+                                for (const range of malformedRanges) {
+                                    cleaned += sanitizedAgentText.substring(lastPos, range.start);
+                                    lastPos = range.end;
+                                }
+                                cleaned += sanitizedAgentText.substring(lastPos);
+                                sanitizedAgentText = cleaned.trim();
+                            }
+                        }
+                        return sanitizedAgentText;
+                    };
+
                     let i = 0;
                     while (i < preprocessed.length) {
                         const msg = preprocessed[i];
@@ -5079,6 +5127,70 @@ export default function App({ args = [] }) {
                             while (i < preprocessed.length && preprocessed[i].role !== 'user') {
                                 turnMessages.push(preprocessed[i]);
                                 i++;
+                            }
+
+                            const isResultMsg = (tm) => tm.role === 'system' && (
+                                tm.text?.startsWith('[ACTION RESULT]') ||
+                                tm.text?.startsWith('[TOOL RESULT]') ||
+                                tm.text?.startsWith('SUCCESS:') ||
+                                tm.text?.startsWith('ERROR:') ||
+                                tm.fullText?.startsWith('[ACTION RESULT]') ||
+                                tm.fullText?.startsWith('[TOOL RESULT]') ||
+                                tm.fullText?.startsWith('SUCCESS:') ||
+                                tm.fullText?.startsWith('ERROR:')
+                            );
+
+                            const hasTurnIds = turnMessages.some(m => Boolean(m.turnId));
+                            if (hasTurnIds) {
+                                // Deterministic turnId pass: group by turnId, sort agents/results by timestamp (tie-break by file order)
+                                const groups = new Map();
+                                let anonSeq = 0;
+                                turnMessages.forEach((tm, origIdx) => {
+                                    const rawOriginalText = tm.fullText || tm.text || '';
+                                    const rawTrimmedText = rawOriginalText.trim();
+                                    if (!rawTrimmedText && !tm.binaryPart) return;
+
+                                    const key = tm.turnId || `__no_turn_${anonSeq++}`;
+                                    if (!groups.has(key)) {
+                                        groups.set(key, { agents: [], results: [] });
+                                    }
+                                    const bucket = groups.get(key);
+                                    const entry = { tm, origIdx, ts: getMsgTimestamp(tm), rawTrimmedText };
+                                    if (isResultMsg(tm)) {
+                                        bucket.results.push(entry);
+                                    } else if (tm.role === 'agent') {
+                                        bucket.agents.push(entry);
+                                    }
+                                });
+
+                                const byTsThenOrder = (a, b) => (a.ts - b.ts) || (a.origIdx - b.origIdx);
+
+                                for (const bucket of groups.values()) {
+                                    if (bucket.agents.length > 0) {
+                                        bucket.agents.sort(byTsThenOrder);
+                                        const joinedAgent = bucket.agents.map(a => a.rawTrimmedText).join('\n').trim();
+                                        const sanitized = sanitizeAgentToolText(joinedAgent);
+                                        if (sanitized) {
+                                            cleanHistoryForAI.push({ role: 'agent', text: sanitized });
+                                        }
+                                    }
+                                    if (bucket.results.length > 0) {
+                                        bucket.results.sort(byTsThenOrder);
+                                        let turnBinaryPart = null;
+                                        const resultTexts = bucket.results.map(r => {
+                                            if (r.tm.binaryPart) turnBinaryPart = r.tm.binaryPart;
+                                            return (!r.rawTrimmedText.startsWith('[ACTION RESULT]') && !r.rawTrimmedText.startsWith('[TOOL RESULT]'))
+                                                ? `[ACTION RESULT]: ${r.rawTrimmedText}`
+                                                : r.rawTrimmedText;
+                                        });
+                                        cleanHistoryForAI.push({
+                                            role: 'system',
+                                            text: resultTexts.join('\n\n'),
+                                            ...(turnBinaryPart ? { binaryPart: turnBinaryPart } : {})
+                                        });
+                                    }
+                                }
+                                continue;
                             }
 
                             let turnAgentParts = [];
@@ -5108,16 +5220,7 @@ export default function App({ args = [] }) {
 
                             for (let tmIdx = 0; tmIdx < turnMessages.length; tmIdx++) {
                                 const tm = turnMessages[tmIdx];
-                                const isResult = tm.role === 'system' && (
-                                    tm.text?.startsWith('[ACTION RESULT]') ||
-                                    tm.text?.startsWith('[TOOL RESULT]') ||
-                                    tm.text?.startsWith('SUCCESS:') ||
-                                    tm.text?.startsWith('ERROR:') ||
-                                    tm.fullText?.startsWith('[ACTION RESULT]') ||
-                                    tm.fullText?.startsWith('[TOOL RESULT]') ||
-                                    tm.fullText?.startsWith('SUCCESS:') ||
-                                    tm.fullText?.startsWith('ERROR:')
-                                );
+                                const isResult = isResultMsg(tm);
                                 const rawOriginalText = tm.fullText || tm.text || '';
                                 const rawTrimmedText = rawOriginalText.trim();
                                 if (!rawTrimmedText && !tm.binaryPart) continue;
@@ -5133,45 +5236,7 @@ export default function App({ args = [] }) {
                                         flushTurn();
                                     }
 
-                                    // Omit malformed/unclosed tool call strings entirely using detectToolCalls so they don't pollute context
-                                    let sanitizedAgentText = rawTrimmedText;
-                                    // Mask code fences (```...```) and inline backticks (`...`) so code examples are 100% ignored
-                                    const maskedScanText = maskCodeSpans(sanitizedAgentText);
-                                    const toolTriggerRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
-                                    const triggerStarts = [];
-                                    let m;
-                                    while ((m = toolTriggerRegex.exec(maskedScanText)) !== null) {
-                                        triggerStarts.push(m.index);
-                                    }
-
-                                    if (triggerStarts.length > 0) {
-                                        const validTools = detectToolCalls(sanitizedAgentText);
-                                        const malformedRanges = [];
-
-                                        for (let k = 0; k < triggerStarts.length; k++) {
-                                            const startIdx = triggerStarts[k];
-                                            const nextTriggerIdx = k + 1 < triggerStarts.length ? triggerStarts[k + 1] : sanitizedAgentText.length;
-                                            // Check if any valid tool call begins exactly at this trigger index
-                                            const matchingValid = validTools.find(vt => vt.fullMatch && sanitizedAgentText.startsWith(vt.fullMatch, startIdx));
-
-                                            if (!matchingValid) {
-                                                // Strictly stop eating at the next tool boundary!
-                                                malformedRanges.push({ start: startIdx, end: nextTriggerIdx });
-                                            }
-                                        }
-
-                                        if (malformedRanges.length > 0) {
-                                            let cleaned = '';
-                                            let lastPos = 0;
-                                            for (const range of malformedRanges) {
-                                                cleaned += sanitizedAgentText.substring(lastPos, range.start);
-                                                lastPos = range.end;
-                                            }
-                                            cleaned += sanitizedAgentText.substring(lastPos);
-                                            sanitizedAgentText = cleaned.trim();
-                                        }
-                                    }
-
+                                    const sanitizedAgentText = sanitizeAgentToolText(rawTrimmedText);
                                     if (!sanitizedAgentText) continue;
 
                                     const endsWithNewline = rawOriginalText.endsWith('\n');
@@ -5625,13 +5690,15 @@ export default function App({ args = [] }) {
                     let toolCallEncounteredInTurn = false;
                     let toolCallBalance = 0;
                     let inToolCallString = null;
+                    const mintTurnId = () => 'turn-' + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0') + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).padStart(8, '0');
+                    let currentTurnId = mintTurnId();
                     const signalRegex = /\[?\s*turn\s*:\s*.*?\s*\]?/gi;
                     // const signalRegex = /\[?_DISABLED_SIGNAL_REGEX_\]?/gi;
 
                     // fs.writeFileSync("DEBUG.txt", '');
                     for await (const packet of stream) {
                         // fs.appendFileSync("DEBUG.txt", `${JSON.stringify(packet)}\n\n`);
-                        await new Promise(resolve => setTimeout(resolve, 3));
+                        // await new Promise(resolve => setTimeout(resolve, 3));
 
                         if (packet.type === 'text') {
                             setLastChunkTime(Date.now());
@@ -5722,6 +5789,8 @@ export default function App({ args = [] }) {
                             // Flush any queued typewriter text before resetting
                             flushTypewriterNow();
                             commitActiveStreamingMessage();
+                            // Mint a fresh turn-id for the upcoming turn
+                            currentTurnId = mintTurnId();
                             // Keep the tick alive — it will resume automatically when a new message ref is set
 
                             currentThinkId = null;
@@ -5994,7 +6063,8 @@ export default function App({ args = [] }) {
                                     text: flattenString(packet.content),
                                     fullText: flattenString(packet.aiContent), // Preserve raw data for next turn
                                     binaryPart: packet.binaryPart, // v1.5.0 Multimodal Support
-                                    toolName: packet.toolName
+                                    toolName: packet.toolName,
+                                    turnId: currentTurnId
                                 }];
                                 setCompletedIndex(newMsgs.length);
                                 return newMsgs;
@@ -6103,7 +6173,7 @@ export default function App({ args = [] }) {
 
                                 inThinkMode = false;
                                 currentAgentId = 'agent-' + Date.now();
-                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: '', isStreaming: true };
+                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: '', isStreaming: true, turnId: currentTurnId };
                                 if (agentContent) {
                                     appendStreamText(agentContent);
                                 }
@@ -6139,7 +6209,7 @@ export default function App({ args = [] }) {
 
                                 inThinkMode = false;
                                 currentAgentId = 'agent-' + Date.now();
-                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: '', isStreaming: true };
+                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: '', isStreaming: true, turnId: currentTurnId };
                                 if (agentPart) {
                                     appendStreamText(agentPart);
                                 }
@@ -6157,7 +6227,7 @@ export default function App({ args = [] }) {
                             if (!activeStreamingMsgRef.current || activeStreamingMsgRef.current.role !== 'agent') {
                                 currentAgentId = 'agent-' + Date.now();
                                 // Set initial text directly (first chunk should always appear instantly)
-                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: flattenString(chunkText), isStreaming: true };
+                                activeStreamingMsgRef.current = { id: currentAgentId, role: 'agent', text: flattenString(chunkText), isStreaming: true, turnId: currentTurnId };
                                 forceRender();
                             } else {
                                 // Queue subsequent chunks (instant when OFF, progressive when ON)
