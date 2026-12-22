@@ -5240,7 +5240,7 @@ export default function App({ args = [] }) {
                                     if (!sanitizedAgentText) continue;
 
                                     const endsWithNewline = rawOriginalText.endsWith('\n');
-                                    const hasDsml = /[|｜]\s*DSML\s*[|｜]/i.test(sanitizedAgentText);
+                                    const hasDsml = /｜+\s*DSML\s*｜+/i.test(sanitizedAgentText);
                                     const hasToolCall = sanitizedAgentText.toLowerCase().includes('tool:') || sanitizedAgentText.toLowerCase().includes('action:') || hasDsml;
 
                                     // Find next agent message text to verify if it starts with '[' or a split DSML continuation
@@ -5252,13 +5252,13 @@ export default function App({ args = [] }) {
                                             const nextText = (nextMsg.fullText || nextMsg.text || '').trim();
                                             if (nextText) {
                                                 nextAgentStartsWithBracket = nextText.startsWith('[');
-                                                nextAgentContinuesDsml = /^<\/?\s*[|｜]\s*DSML\s*[|｜]|^>\s*<\/\s*[|｜]\s*DSML/i.test(nextText);
+                                                nextAgentContinuesDsml = /^<\/?\s*｜+\s*DSML\s*｜+|^>\s*<\/\s*｜+\s*DSML/i.test(nextText);
                                                 break;
                                             }
                                         }
                                     }
 
-                                    const endsWithDsmlCallsClose = /<\/\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>$/i.test(sanitizedAgentText);
+                                    const endsWithDsmlCallsClose = /<\/\s*｜+\s*DSML\s*｜+\s*calls\s*>$/i.test(sanitizedAgentText);
                                     turnAgentParts.push(sanitizedAgentText);
                                     if (hasToolCall && ((endsWithNewline && nextAgentStartsWithBracket) || (hasDsml && nextAgentContinuesDsml && (endsWithNewline || !endsWithDsmlCallsClose)))) {
                                         isContinuingModelTurn = true;

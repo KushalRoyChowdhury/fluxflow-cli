@@ -150,10 +150,10 @@ const RE_KIMI_TOOL_CALL = /<\|\s*tool_call_begin\s*\|>\s*(?:(?:tool|functions)\b
 const RE_KIMI_JSON_PAIR = /"([^"]+)"\s*:\s*(?:"([^"]*)"|(\d+)|true|false|null)/g;
 const RE_KIMI_SECTION_BEGIN = /<\|\s*tool_calls_section_begin\s*\|>/gi;
 const RE_KIMI_SECTION_END = /<\|\s*tool_calls_section_end\s*\|>/gi;
-const RE_DSML_CALLS_BEGIN = /<\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>/gi;
-const RE_DSML_CALLS_END = /<\/\s*[|｜]\s*DSML\s*[|｜]\s*calls\s*>/gi;
-const RE_DSML_INVOKE = /<\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/\s*[|｜]\s*DSML\s*[|｜]\s*invoke\s*>/gi;
-const RE_DSML_PARAM = /<\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>([\s\S]*?)<\/\s*[|｜]\s*DSML\s*[|｜]\s*parameter\s*>/gi;
+const RE_DSML_CALLS_BEGIN = /<\s*｜+\s*DSML\s*｜+\s*calls\s*>/gi;
+const RE_DSML_CALLS_END = /<\/\s*｜+\s*DSML\s*｜+\s*calls\s*>/gi;
+const RE_DSML_INVOKE = /<\s*｜+\s*DSML\s*｜+\s*invoke\s+name="([^"]+)"\s*>([\s\S]*?)<\/\s*｜+\s*DSML\s*｜+\s*invoke\s*>/gi;
+const RE_DSML_PARAM = /<\s*｜+\s*DSML\s*｜+\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>([\s\S]*?)<\/\s*｜+\s*DSML\s*｜+\s*parameter\s*>/gi;
 
 // ─── Tool Call Wrapper Stripper – pre-compiled regexes ───
 const RE_TOOL_WRAPPER_CODE_FENCE = /```(?:tool|action|yaml|function|json)?\s*\n?([\s\S]*?)\n?\```/gi;
@@ -1281,7 +1281,7 @@ const translateDeepSeekToolCalls = (text) => {
     //   Calls     := <｜DSML｜calls> (Invoke | stray)* </｜DSML｜calls>?
     //   Invoke    := <｜DSML｜invoke name="..."> (Parameter | stray)* </｜DSML｜invoke>?
     //   Parameter := <｜DSML｜parameter name="..." ...> Value </｜DSML｜parameter>?
-    const RE_DSML_TAG = /<(\/?)\s*｜\s*DSML\s*｜\s*(calls|function_calls|invoke|parameter)\b([^>]*)>/gi;
+    const RE_DSML_TAG = /<(\/?)\s*｜+\s*DSML\s*｜+\s*(calls|function_calls|invoke|parameter)\b([^>]*)>/gi;
     const RE_ATTR_NAME = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
     const nextTagFrom = (pos) => {
@@ -1303,7 +1303,7 @@ const translateDeepSeekToolCalls = (text) => {
         if (!closeTag) {
             // Truncated parameter at EOF: capture value up to any trailing partial '<...DSML' tag
             const partialIdx = text.indexOf('<', pos);
-            const rawVal = partialIdx !== -1 && /<\s*\/?\s*｜\s*DSML/i.test(text.slice(partialIdx))
+            const rawVal = partialIdx !== -1 && /<\s*\/?\s*｜+\s*DSML/i.test(text.slice(partialIdx))
                 ? text.slice(pos, partialIdx)
                 : text.slice(pos);
             return { key: openTag.name, val: rawVal, nextPos: text.length };
@@ -1408,7 +1408,7 @@ const translateDeepSeekToolCalls = (text) => {
         if (!t) {
             // Strip any trailing truncated DSML tag fragment at EOF (e.g. "<｜DSML｜invoke name=\"read\"")
             const tail = text.slice(i);
-            const truncIdx = tail.search(/<\s*\/?\s*｜\s*DSML\b[^>]*$/i);
+            const truncIdx = tail.search(/<\s*\/?\s*｜+\s*DSML\b[^>]*$/i);
             out += truncIdx !== -1 ? tail.slice(0, truncIdx) : tail;
             break;
         }
@@ -3864,8 +3864,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 const endIdx = remaining.indexOf('[[END]]');
                                 const kimiSectionIdx = remaining.indexOf('<|tool_calls_section_begin|>');
                                 const kimiCallIdx = remaining.indexOf('<|tool_call_begin|>');
-                                const dsmlCallsIdx = remaining.search(/<\s*｜\s*DSML\s*｜\s*(?:calls|function_calls)\s*>/i);
-                                const dsmlInvokeIdx = remaining.search(/<\s*｜\s*DSML\s*｜\s*invoke\b/i);
+                                const dsmlCallsIdx = remaining.search(/<\s*｜+\s*DSML\s*｜+\s*(?:calls|function_calls)\s*>/i);
+                                const dsmlInvokeIdx = remaining.search(/<\s*｜+\s*DSML\s*｜+\s*invoke\b/i);
 
                                 // Find the earliest occurrence of any tag
                                 const indices = [
@@ -3898,8 +3898,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 } else {
                                     // Check if the end of 'remaining' looks like the START of a tag (potential split)
                                     // We only buffer if it's very likely the start of a protocol tag
-                                    const potentialStarts = ['[tool', '[action', '[[END]]', '<|tool_calls_section_begin|>', '<|tool_call_begin|>', '<｜DSML｜calls>', '<|DSML|calls>', '<｜DSML｜invoke', '<|DSML|invoke'];
-                                    const potentialTypes = ['tool', 'action', 'end', 'kimi_section', 'kimi_call', 'dsml_calls', 'dsml_calls_ascii', 'dsml_invoke', 'dsml_invoke_ascii'];
+                                    const potentialStarts = ['[tool', '[action', '[[END]]', '<|tool_calls_section_begin|>', '<|tool_call_begin|>', '<｜DSML｜calls>', '<｜｜DSML｜｜calls>', '<｜DSML｜invoke', '<｜｜DSML｜｜invoke'];
+                                    const potentialTypes = ['tool', 'action', 'end', 'kimi_section', 'kimi_call', 'dsml_calls', 'dsml_calls', 'dsml_invoke', 'dsml_invoke'];
                                     let splitPoint = -1;
                                     for (const start of potentialStarts) {
                                         for (let len = start.length - 1; len > 0; len--) {
@@ -4010,8 +4010,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     }
                                 } else if (activeBufferType?.startsWith('dsml_')) {
                                     const dsmlCloseRe = activeBufferType.startsWith('dsml_calls')
-                                        ? /<\/\s*｜\s*DSML\s*｜\s*(?:calls|function_calls)\s*>/i
-                                        : /<\/\s*｜\s*DSML\s*｜\s*invoke\s*>/i;
+                                        ? /<\/\s*｜+\s*DSML\s*｜+\s*(?:calls|function_calls)\s*>/i
+                                        : /<\/\s*｜+\s*DSML\s*｜+\s*invoke\s*>/i;
                                     const cm = dsmlCloseRe.exec(combined);
                                     if (cm) {
                                         endIdx = cm.index;
