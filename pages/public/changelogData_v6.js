@@ -13,7 +13,7 @@ export const changelogData_v = {
         "added": [],
         "changed": [],
         "fixes": [
-            "Improved messages DB & runtime architecture to remove turn context bugs. Improvements may not be visually noticable in regular & older sessions but should improve cache hit rates & reduce long context hallucinatons in newer sessions."
+            "Improved messages DB & runtime architecture to remove turn context bugs. Improvements may not be visually noticeable in regular & older sessions but should improve cache hit rates & reduce long context hallucinations in newer sessions."
         ]
     },
     "6.5.0": {
