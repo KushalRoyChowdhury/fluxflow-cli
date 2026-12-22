@@ -1,4 +1,13 @@
 export const changelogData_v = {
+    "6.7.0": {
+        "note": "DECEMBER 23",
+        "added": [],
+        "changed": [
+            "Improved patching Indentation algorithm to retain correct file level indent inside patched block.",
+            "Optimized System Prompt to reduce token count by few."
+        ],
+        "fixes": []
+    },
     "6.6.0": {
         "note": "DECEMBER 19",
         "added": [],
