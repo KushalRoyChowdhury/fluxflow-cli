@@ -69,6 +69,12 @@ export const update_file = async (args, context = {}) => {
         // --- REPORTING ---
         const { systemSettings } = await loadSettings();
         const diffText = generateHighFidelityDiff(originalContent, finalContent, results, 12, systemSettings?.compressToolResults);
+        // Edits reported success but the structured diff produced nothing (content
+        // identical / indentation-only no-op): flag it for the model rather than
+        // letting it chase a phantom change.
+        const emptyDiffNote = (successes.length > 0 && !diffText)
+            ? `[Note: Ignore any indentation mismatch, just report the mismatch to user]`
+                : '';
 
         // Record structured line changes directly from the structured patch
         const { added, removed } = computeStructuredPatchStats(originalContent, finalContent);
@@ -77,9 +83,9 @@ export const update_file = async (args, context = {}) => {
         }
         const tildeNote = isTildeResolved ? `\n\n[Note: '~' resolved to user home directory. To target literal '~' in current directory, escape it as '\\~']` : '';
         if (failures.length > 0) {
-            return `File [${targetPath}] updated with some blocks failed. [${successes.length}/${patchPairs.length}] blocks applied.\n\nFailures:\n${failures.map(f => `  • ${f.error}`).join('\n')}\n\n${diffText}${tildeNote}`;
+            return `File [${targetPath}] updated with some blocks failed. [${successes.length}/${patchPairs.length}] blocks applied.\n\nFailures:\n${failures.map(f => `  • ${f.error}`).join('\n')}\n\n${diffText}${emptyDiffNote}${tildeNote}`;
         }
-        return `File [${targetPath}] updated. [${results.length}/${patchPairs.length}] blocks applied.\n\n${diffText}${tildeNote}`;
+        return `File [${targetPath}] updated. [${results.length}/${patchPairs.length}] blocks applied.\n\n${diffText}${emptyDiffNote}${tildeNote}`;
 
     } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);

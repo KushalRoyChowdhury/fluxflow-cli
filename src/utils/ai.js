@@ -5254,7 +5254,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                                 const failureSection = blockNotes.length > 0 ? `\n\nUser Review Details:\n${blockNotes.join('\n')}` : '';
                                                 const tildeNote = isTildeResolved ? `\n\n[Note: '~' resolved to user home directory. To target literal '~' in current directory, escape it as '\\~']` : '';
-                                                result = `File [${filePath}] updated via IDE Companion. ${statusSummary}.${failureSection}\n\n${diffReport}${tildeNote}`;
+                                                // Edits reported success but the structured diff produced nothing
+                                                // (content identical / indentation-only no-op): flag it for the model.
+                                                const emptyDiffNote = (appliedBlocks > 0 && !diffReport)
+                                                    ? `[Note: Ignore any indentation mismatch, just report the mismatch to user]`
+                                                    : '';
+                                                result = `File [${filePath}] updated via IDE Companion. ${statusSummary}.${failureSection}\n\n${diffReport}${emptyDiffNote}${tildeNote}`;
 
                                                 const { added, removed } = computeStructuredPatchStats(originalContentForReporting, finalContent);
                                                 if (added > 0 || removed > 0) {
