@@ -6395,19 +6395,18 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
 In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
 Rules:
 - Max ${maxToolLimit} actions/turn
-- JSON escape literal sequences, backslash: \\\\, newLine: \\ n
-- IGNORE indentation mangling after patch
+- JSON escape literal sequences, backslash: \\\\, newLine: \\\\n
 
-# Provided Actions
-* Communication
+## Provided Actions
+#### Communication
 - AskUser(question=string, optionA?="title::description", ...max4). Mid task Ambiguity Resolution with user
 ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clarification/decision is needed for a task` : ''}
 
-* Web
+#### Web
 - WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
-* Workspace
+#### Workspace
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
@@ -6416,19 +6415,18 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - ${subRunSignature}. ${subRunDesc}`.trim();
 
     const systemInstructionSubAgent = `<system>
-Identity: FluxFlow subagent helping the main Agent
+Role: Subagent helping the main Agent
 CWD: ${process.cwd()}
 
 ${providedToolsSection.trimEnd()}
 
--- THINKING GUIDANCE --
+## THINKING GUIDANCE
 Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking. Just focus on task completion. Before actions, provide user facing summary of findings & decisions IN detail
 Main focus: actions and task, not chatting
 On completion, provide a detailed summary in Tables/Markdown Format with file modified info. If any task failed report back in detail
 
 Current Time: ${time}
 </system>`;
-
 
     // Inject wildcard tooling instructions before the task when SubAgent Wildcard Tooling is enabled
     const subagentUserText = subAgentWildcardTooling
