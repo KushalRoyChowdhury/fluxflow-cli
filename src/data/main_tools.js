@@ -159,7 +159,7 @@ Invocations:
 ## ACTIONS
 In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
-- You DONT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
+- You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
 - Max ${maxToolLimit} actions/turn
 ${mode === 'Flux' || mode.toLowerCase() === 'fluxcu' ? `${fluxInstructions}` : ""}
 #### User Communication

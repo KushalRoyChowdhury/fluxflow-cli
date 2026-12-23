@@ -1297,8 +1297,9 @@ export const isInsideBacktick = (str, idx) => {
     }
     return false;
 };
-const REGEX_DSML_CALLS = /<\s*[｜|]+\s*DSML\s*[｜|]+\s*(calls|function_calls|invoke|parameter)\b[\s\S]*?(?:<\/\s*[｜|]+\s*DSML\s*[｜|]+\s*\1\s*>|$)/gi;
-const REGEX_DSML_STRAY = /<\/?\s*[｜|]+\s*DSML\b[^>\r\n]*(?:>|$)/gi;
+const REGEX_DSML_CALLS = /<\s*[｜|]+\s*DSML\s*[｜|]+\s*(calls|function_calls|tool_calls|invoke|parameter)\b[\s\S]*?(?:<\/\s*[｜|]+\s*DSML\s*[｜|]+\s*\1\s*>|$)/gi;
+const REGEX_DSML_STRAY = /(?:<\/?\s*[｜|]+\s*DSML\b|[｜|]+\s*DSML\s*[｜|]+)[^>\r\n]*(?:>|$)/gi;
+const REGEX_DSML_PARTIAL_EOF = /<\/?\s*[｜|]+(?:\s*D(?:S(?:M(?:L)?)?)?)?$/i;
 const REGEX_CLEAN_SIGNALS = /<system>[\s\S]*?<\/system>|<answer>[\s\S]*?(?:<\/answer>|$)|\[(?:TOOL|ACTION) RESULTS?\]:?\s*|\[\s*turn\s*:\s*(continue|finish)\s*\]|\[\[END\]\]|\[\s*turn\s*:?.*?$|\n\s*turn\s*:?.*?$|\[\s*(?:turn|TOOL|ACTION).*?$|\n\nResponded on .*|\n\n\[Prompted on: .*\]|@\[TerminalName:.*?, ProcessId:.*?\]/gm;
 const REGEX_ARROWS_ALL = /(\$?\\?\/?\\rightarrow\$?|\$\\rightarrow\$)|(\$?\\?\/?\\leftarrow\$?|\$\\leftarrow\$)|(\$?\\?\/?\\uparrow\$?|\$\\uparrow\$)|(\$?\\?\/?\\downarrow\$?|\$\\downarrow\$)|(\$?\\?\/?\\leftrightarrow\$?|\$\\leftrightarrow\$)/gi;
 const REGEX_TOOLS = /\b(write_file|update_file|read_folder|view_file|exec_command|web_search|web_scrape|search_keyword|write_pdf|write_docx|generate_image)\b/gi;
@@ -1336,6 +1337,16 @@ export const cleanSignals = (text, role = 'agent') => {
 
         result = result.replace(REGEX_INITIAL_TOOL, (match, _nl, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
+
+        // Strip raw DeepSeek DSML tool calls early (before [tool:/[action: parsing and regardless of backtick wrapping)
+        if (result.includes('｜') || /dsml/i.test(result) || /<\/?\s*\|+$/.test(result)) {
+            result = result.replace(/```[a-zA-Z]*\s*\n?\s*(<\s*[｜|]+\s*DSML[\s\S]*?)(?:\n?\s*```|$)/gi, '$1');
+            result = result.replace(REGEX_DSML_CALLS, '');
+            result = result.replace(REGEX_DSML_STRAY, '');
+            result = result.replace(REGEX_DSML_PARTIAL_EOF, '');
+            // Strip orphaned DSML parameter attribute tails when prefix was cut (e.g. " string="false">1 or true">path/file)
+            result = result.replace(/^(?:["']?\s*string\s*=\s*["'](?:true|false)["']\s*>[^\r\n]*|(?:true|false)["']\s*>[^\r\n]*)/gim, '');
+        }
 
         // Strip XML/YAML/code fence wrappers around tool calls so raw wrappers are not shown in UI
         if (result && (result.includes('[tool:') || result.includes('[action:') || result.includes('<tool:') || result.includes('<action:'))) {
@@ -1460,14 +1471,6 @@ export const cleanSignals = (text, role = 'agent') => {
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
         result = result.replace(/(?:\r?\n|^)\s*=\s*["'][^"'\n]*["'][^\r\n]*?\s*\)\s*[\]>]\s*/g, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '\n');
-        // Strip raw DeepSeek DSML tool calls (complete, streaming/unclosed, orphaned parameter bodies, or stray tags)
-        result = result.replace(REGEX_DSML_CALLS, (match, _tag, offset, str) =>
-            (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
-        result = result.replace(REGEX_DSML_STRAY, (match, offset, str) =>
-            (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
-        // Strip orphaned DSML parameter attribute tails when prefix was cut (e.g. " string="false">1 or true">path/file)
-        result = result.replace(/^(?:["']?\s*string\s*=\s*["'](?:true|false)["']\s*>[^\r\n]*|(?:true|false)["']\s*>[^\r\n]*)/gim, (match, offset, str) =>
-            (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
     }
 
     // Consolidated regex pass eliminates string allocations scaling linearly with replace rules

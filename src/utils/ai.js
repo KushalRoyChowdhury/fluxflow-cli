@@ -6459,7 +6459,7 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
     const providedToolsSection = `## ACTIONS (path = relative; separator: '/')
 In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
-- You DONT have & CANNOT execute Tools. Instead write the action string in chat you WOULD have written, without markdown wrappers. Then wait for system response
+- You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\\\n
 
