@@ -2535,13 +2535,13 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         processedLines.push(cur);
                     }
 
-                    ideBlock += `\nRecent User Edits:\n${processedLines.join('\n')}\n`;
+                    ideBlock += `\nRecent User Edits:\n${processedLines.join('\n')}`;
                 }
 
                 // Only inject warnings if the user specifically asked about lint/warnings
                 const isLintRequest = agentText.toLowerCase().includes('lint') || agentText.toLowerCase().includes('warning');
                 if (isLintRequest && ideCtx.warnings) {
-                    ideBlock += `\n**Lint Warnings**:\n${ideCtx.warnings}\n`;
+                    ideBlock += `\n**Lint Warnings**:\n${ideCtx.warnings}`;
                 }
                 ideBlock += '\n</ideContext>\n';
             } else {
@@ -6454,11 +6454,12 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
     }
 
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '3';
+    const lineAnchorOnly = process.env.LINE_ANCHOR_ONLY === 'true' || false;
 
-    const providedToolsSection = `## ACTIONS (path = relative to CWD, path separator: '/')
-In chat output the exact format \`[action:ActionName(arg1="value1")]\`
+    const providedToolsSection = `## ACTIONS (path = relative; separator: '/')
+In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
-- String based action protocol
+- You DONT have & CANNOT execute Tools. Instead write the action string in chat you WOULD have written, without markdown wrappers. Then wait for system response
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\\\n
 
@@ -6470,11 +6471,11 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - WebSearch(query=string, aiMode?=bool, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
-#### Workspace (path = always relative; first argument; separator: '/')
+#### Workspace
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
-- CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
+- CodeSearch(keyword="regex OR word match", path="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
+- PatchFile(path=string, replaceAll?=bool, searchContent1="${lineAnchorOnly ? '^LINE:start..end$' : 'string match OR line anchor'}", newContent1=string, ...max15). ${lineAnchorOnly ? 'Edits in same batch are drift proof. ' : 'Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. '}Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}`.trim();
 
@@ -6484,8 +6485,6 @@ CWD: ${process.cwd()}
 
 ${providedToolsSection.trimEnd()}
 
-## THINKING GUIDANCE
-Use minimal reasoning. Prefer simplest path; avoid branching; waste NO tokens overthinking. Just focus on task completion. Before actions, provide user facing summary of findings & decisions IN detail
 Main focus: actions and task, not chatting
 On completion, provide a detailed summary in Tables/Markdown Format with file modified info. If any task failed report back in detail
 

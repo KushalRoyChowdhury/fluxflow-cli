@@ -20,6 +20,7 @@ export const ENV_MD = `# Env Variables
 * NINEROUTER_KEY → if any
 * MAX_LOOPS → ENV control for number of max turns for main agent
 * SUBAGENT_MAX_TURNS
+* LINE_ANCHOR_ONLY → Enables Line anchor based patch & disable string match
 
 * DASHBOARD_SYSTEM_FONT → Wheather to use system font in GUI dashboard. Defaults to Plus Jakarta Sans when undefined
 

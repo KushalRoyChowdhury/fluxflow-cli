@@ -734,6 +734,7 @@ export const getSystemInstruction = (profile, thinkingLevel, mode, systemSetting
     const halloween = process.env.HALLOWEEN_EEGG === 'true' || false;
     const frostbyte = process.env.FROSTBYTE_EEGG === 'true' || false;
     const rawReasoning = process.env.rawReasoning === 'true' || process.env.RAW_REASONING === 'true' || false;
+    const includeGuidance = process.env.INCLUDE_GUIDANCE === 'true' || false;
 
     // IDE companion (extension) connection flag — evaluated live each turn so it
     // reflects the real-time bridge state (the bridge connects asynchronously).
@@ -758,13 +759,14 @@ mode === "ICU" ? "Computer Use Capabilities. Screenshot as ground truth, analyze
 
 '\n- Running on secondary screen. Opened app not visible in screenshot? Might be opened on primary. Use \'AskUser\' with NO options and tell user to move app window to secondary' : ''}`.trimEnd()}
 
-- OS: ${osDetected}\n- Date: ${dateTimeStr}${isMemoryEnabled && false ? '\n- Use relative time reference eg. few mins ago\n-- Chat Context > Metadata' : ''}
-${thinkingLevel.toLowerCase() !== 'max' && rawReasoning !== 'true' ? `\n## REASONING GUIDANCE
+- OS: ${osDetected}\n- Date: ${dateTimeStr}
+${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoning === 'true' ? "" : ''}- Before actions ALWAYS provide high signal user facing summary of findings, decisions & plans IN detail` : ''}
+${includeGuidance && thinkingLevel.toLowerCase() !== 'max' && rawReasoning !== 'true' ? `\n## REASONING GUIDANCE
 ${((aiProvider === 'Mistral' || (aiProvider === 'Google' && !isGemini))) || forcedReasoning ? `${thinkingConfig.trimEnd()}\n${forcedReasoning || (thinkingLevel !== 'Fast' && (((aiProvider === 'Mistral' && thinkingLevel === 'Low') && !isGemini) || (thinkingLevel !== 'High' && !isGemini))) ? `#### Critical Thinking Policy
-Use <thoughts>...</thoughts> for reasoning before responding any queries` : ''}\n` : `${thinkingConfig.trimEnd()}`}\n` : ''}${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoning === 'true' ? "\n## REASONING GUIDANCE\n" : ''}Before actions ALWAYS provide high signal user facing summary of findings, decisions & plans IN detail\n` : ''}
+Use <thoughts>...</thoughts> for reasoning before responding any queries` : ''}\n` : `${thinkingConfig.trimEnd()}`}\n` : ''}
 ${TOOL_PROTOCOL(mode, osDetected, isMultiModal, aiProvider, systemSettings?.advanceRollback, systemSettings?.subAgents !== false, !!systemSettings?.autoExec, !!systemSettings?.disableTodo, systemSettings?.preferBash !== false)}${isMemoryEnabled && false ? `\n\n## MEMORY RULES
-- Subtly Personalize with relevent contextual memories. Auto Saves` : ''}${(mode.toLowerCase().includes('cu') || securityPolicyContent || accessControlNote.trim().length > 0) ? `\n\n## SECURITY POLICY${mode.toLowerCase().includes('cu') ? '\n- Dont operate on ANY confidential/logins/captcha screens if not local dev server → Tell user to complete it' : ''}${securityPolicyContent ? `\n${securityPolicyContent}` : ''}${accessControlNote.trim().length > 0 ? `\n${accessControlNote}` : ''}` : ''}${ideConnected ? '\n\nReference files as file:start..end' : ''}
-</system>${(globalSkillsPrompt.length > 0 || localSkillsPrompt.length > 0) && mode.toLowerCase().includes('flux') ? '\n\n- Read relevant skills before tasks, scope: global/project. Use ReadFile with path #skills/scope?/skillName. In-skill references: path #skills/scope?/skillName/folder/file' : ''}
+- Subtly Personalize with relevent contextual memories. Auto Saves` : ''}${(mode.toLowerCase().includes('cu') || securityPolicyContent || accessControlNote.trim().length > 0) ? `\n\n## SECURITY POLICY${mode.toLowerCase().includes('cu') ? '\n- Dont operate on ANY confidential/logins/captcha screens if not local dev server → Tell user to complete it' : ''}${securityPolicyContent ? `\n${securityPolicyContent}` : ''}${accessControlNote.trim().length > 0 ? `\n${accessControlNote}` : ''}` : ''}${ideConnected ? '\n\n* Reference files as file:start..end' : ''}${(globalSkillsPrompt.length > 0 || localSkillsPrompt.length > 0) && mode.toLowerCase().includes('flux') ? '\n* Read relevant skills before tasks, scope: global/project. Use ReadFile with path #skills/scope?/skillName. In-skill references: path #skills/scope?/skillName/folder/file' : ''}
+</system>
 
 ${nicknameStr}${userInstrStr}${additionalInstrStr}${globalSkillsPrompt.length > 0 && mode.toLowerCase().includes('flux') ? `## Global Skills\n${globalSkillsPrompt}\n\n` : ''}${localSkillsPrompt.length > 0 && mode.toLowerCase().includes('flux') ? `## Project Skills\n${localSkillsPrompt}\n\n` : ''}`.trim();
 };

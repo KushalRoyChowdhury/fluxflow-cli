@@ -108,24 +108,25 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
     }
 
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '5';
+    const lineAnchorOnly = process.env.LINE_ANCHOR_ONLY === 'true' || false;
 
     const fluxInstructions = `- JSON escape literal sequences, backslash \\\\, newLine \\\\n${autoExec ? '' : '\n- Action denied? Ask for guidance'}\n`;
 
     // =====================================================================================================
 
-    const fluxTools = `#### Workspace (path = always relative; first argument; separator: '/')
+    const fluxTools = `#### Workspace (path = relative; first argument; separator: '/')
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - ReadFolder(path=string, recurse?=int[1..3])
-- CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
+- CodeSearch(keyword="regex OR word match", path="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
+- PatchFile(path=string, replaceAll?=bool, searchContent1="${lineAnchorOnly ? '^LINE:start..end$' : 'string match OR line anchor'}", newContent1=string, ...max15). ${lineAnchorOnly ? 'Edits in same batch are drift proof. ' : 'Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. '}Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
-- ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi-task: create Goals before starting. get + markDone marks complete` : ''}
+- ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi step: create Goals before starting. get + markDone marks complete` : ''}
 ${_cachedAdvanceRollback ? `
 #### Emergency
 Info: initial = current task prompt. Revert id = turn before disaster (eg. disaster: turn_3 → revert: turn_2). Reason explicitly
 - EmergencyRollback(method="getCheckpoint/forceRevert", id=string). Rollback workspace in this agent loop. ONLY for catastrophic corruption. Before ending, verify no catastrophe. getCheckpoint: id excluded\n` : ''}${enableSubAgents ? `
 #### Sub Agent
-Default to using subagents whenever helpful, no user nudge needed
+Default to using subagents whenever helpful
 Invocations:
 • Invoke, async/background. Parallelize tasks
 • InvokeSync, sync/blocking. Sequential, repetitive or delegated tasks
@@ -156,9 +157,9 @@ Invocations:
 
     return `
 ## ACTIONS
-In chat output the exact format \`[action:ActionName(arg1="value1")]\`
+In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
-- String based action protocol
+- You DONT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
 - Max ${maxToolLimit} actions/turn
 ${mode === 'Flux' || mode.toLowerCase() === 'fluxcu' ? `${fluxInstructions}` : ""}
 #### User Communication
