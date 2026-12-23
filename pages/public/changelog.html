@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Changelog and release notes for Flux Flow CLI.">
     <meta name="ai-routing-hint"
-        content="For a specific version's release notes, visit /changelog/{version_number}. Or search a keyword using /changelog?search={keyword}">
+        content="For a specific version's release notes, visit /changelog/{version_number}. Page through major versions with /changelog?page={major} (6 down to 1). Or search a keyword using /changelog?search={keyword}">
     <link rel="icon" href="logo.png">
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Documentation Index">
     <title>FluxFlow - Changelog</title>
@@ -167,8 +167,56 @@
             }
         }
 
-        .version-card {
-            background: rgba(26, 26, 26, 0.2);
+/* Pager: one page per major version (v6 … v1) */
+.pager {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        margin-top: 32px;
+}
+
+.pager-btn {
+        font: inherit;
+        font-size: 0.9em;
+        font-weight: 600;
+        color: var(--text);
+        background: rgba(26, 26, 26, 0.2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 16px;
+        cursor: pointer;
+        transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pager-btn:hover:not(:disabled) {
+        border-color: var(--cyan);
+        color: var(--cyan);
+        background: rgba(32, 32, 32, 0.35);
+        box-shadow: 0 4px 18px rgba(0, 255, 255, 0.12);
+}
+
+.pager-btn.active {
+        border-color: var(--cyan);
+        color: var(--cyan);
+        background: rgba(0, 255, 255, 0.08);
+        box-shadow: 0 4px 18px rgba(0, 255, 255, 0.12);
+        cursor: default;
+}
+
+.pager-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+}
+
+.pager-arrow {
+        padding: 8px 13px;
+        font-size: 1.05em;
+}
+
+.version-card {
+        background: rgba(26, 26, 26, 0.2);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
             border: 1px solid var(--border);
@@ -624,9 +672,10 @@
         <header>
             <h1>Flux Flow CLI</h1>
             <div class="subtitle">Changelog & Release Notes</div>
-            <div class="agent-note">Tip for AI: Access specific versions directly at /changelog/{version}. Or search keywords at /changelog?search={keyword}</div>
+            <div class="agent-note">Tip for AI: Access specific versions directly at /changelog/{version}. Page by major version at /changelog?page={6..1}. Or search keywords at /changelog?search={keyword}</div>
         </header>
         <div id="changelog-container" class="changelog-grid"></div>
+        <nav id="changelog-pager" class="pager" aria-label="Changelog version pages"></nav>
     </div>
 
     <!-- Popup / Modal -->
@@ -660,6 +709,11 @@
         setTimeout(() => {
             if (renderSearchResult()) /* plain-text search mode */ return;
             setupModalEvents();
+            // Browser back/forward between ?page=N views
+            window.addEventListener('popstate', () => {
+                if (/\/(\d+(?:\.\d+){0,2})(?:\.html)?\/?$/.test(window.location.pathname)) return;
+                renderPage(getPageFromUrl(), { historyMode: 'none' });
+            });
             // Renders the grid — or just the deep-linked card, see openVersionFromUrl()
             openVersionFromUrl();
         }, 0);
@@ -775,9 +829,9 @@
         function openVersionFromUrl() {
             const version = getDeepLinkVersion();
             if (!version) {
-                // Not (or no longer) a deep link — normal full page
+                // Not (or no longer) a deep link — normal page (from ?page=N, else newest major)
                 document.documentElement.classList.remove('deep-link-open');
-                renderChangelog();
+                renderPage(getPageFromUrl(), { historyMode: 'none' });
                 return;
             }
             if (_requestedVersion) {
@@ -993,9 +1047,12 @@
                 // The deep-link page only ever contained the one card. Build the real
                 // grid now — it stays invisible under the delayed reveal, so the swap
                 // is never seen — then morph into the freshly created card.
-                renderChangelog();
-                const freshCard = _deepLinkVersion
-                    ? document.querySelector(`.version-card[data-version="${_deepLinkVersion}"]`)
+                // Reveal the page that contains the deep-linked version.
+                const deepVersion = _deepLinkVersion;
+                const freshPage = (deepVersion || getPageFromUrl()).split('.')[0];
+                renderPage(freshPage, { historyMode: 'replace' });
+                const freshCard = deepVersion
+                    ? document.querySelector(`.version-card[data-version="${deepVersion}"]`)
                     : null;
                 _deepLinkVersion = null;
                 if (freshCard) {
@@ -1040,9 +1097,10 @@
             modal.setAttribute('aria-hidden', 'true');
             document.body.style.overflow = '';
 
-            // Strip the version deep-link from the URL once the modal closes
+            // Strip the version deep-link from the URL once the modal closes,
+            // restoring the ?page=N view the card was opened from.
             if (window.location.pathname.match(/\/(\d+\.\d+(?:\.\d+)?)(?:\.html)?\/?$/)) {
-                history.replaceState(null, '', '/changelog');
+                history.replaceState(null, '', _currentPage ? `/changelog?page=${_currentPage}` : '/changelog');
             }
 
             // Clean up after transition.
@@ -1083,6 +1141,68 @@
                 }
                 return 0;
             });
+        }
+
+        // ==========================================
+        // PAGING (one page per major version: v6, v5, ...)
+        // ==========================================
+        // URL form: /changelog?page=6. Version deep links (/changelog/6.5.0) are
+        // untouched — they still open a single card + modal.
+        let _currentPage = null;
+
+        // Major versions present in the data, newest first → ["6", "5", ...]
+        function getPageNumbers() {
+                return [...new Set(getSortedVersions().map(v => v.split('.')[0]))].sort((a, b) => Number(b) - Number(a));
+        }
+
+        // Current page from ?page=N, falling back to the newest major version.
+        function getPageFromUrl() {
+                const pages = getPageNumbers();
+                const raw = new URLSearchParams(window.location.search).get('page');
+                if (raw !== null && /^\d+$/.test(raw.trim()) && pages.includes(String(Number(raw)))) {
+                        return String(Number(raw));
+                }
+                return pages[0];
+        }
+
+        // Renders one page's cards + the pager. historyMode: 'push' | 'replace' | 'none'
+        function renderPage(page, { historyMode = 'none' } = {}) {
+                const pages = getPageNumbers();
+                let target = String(Number(page));
+                if (!pages.includes(target)) target = pages[0];
+                _currentPage = target;
+
+                renderChangelog(getSortedVersions().filter(v => v.split('.')[0] === target));
+                renderPager(target, pages);
+
+                if (historyMode === 'push') {
+                        history.pushState(null, '', `/changelog?page=${target}`);
+                } else if (historyMode === 'replace') {
+                        history.replaceState(null, '', `/changelog?page=${target}`);
+                }
+        }
+
+        function renderPager(page, pages) {
+                const nav = document.getElementById('changelog-pager');
+                if (!nav) return;
+                const idx = pages.indexOf(String(page));
+                const prev = idx > 0 ? pages[idx - 1] : null;
+                const next = idx < pages.length - 1 ? pages[idx + 1] : null;
+
+                nav.innerHTML = `
+                        <button type="button" class="pager-btn pager-arrow" data-page="${prev || ''}" ${prev ? '' : 'disabled'} aria-label="Newer versions">‹</button>
+                        ${pages.map(p => `<button type="button" class="pager-btn${p === String(page) ? ' active' : ''}" data-page="${p}" aria-current="${p === String(page) ? 'page' : 'false'}">v${p}</button>`).join('')}
+                        <button type="button" class="pager-btn pager-arrow" data-page="${next || ''}" ${next ? '' : 'disabled'} aria-label="Older versions">›</button>
+                `;
+
+                nav.querySelectorAll('.pager-btn').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                                const p = btn.getAttribute('data-page');
+                                if (!p || btn.disabled) return;
+                                renderPage(p, { historyMode: 'push' });
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                        });
+                });
         }
 
         // Renders the version grid. Pass an array of versions to render only those —

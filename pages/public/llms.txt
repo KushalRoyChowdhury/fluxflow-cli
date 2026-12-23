@@ -16,7 +16,8 @@
 
 ## Changelog
 
-- [Changelog](/changelog): Version history rendered in a modal overlay.
+- [Changelog](/changelog): Version history rendered in a modal overlay, paged by major version (v6 → v1).
+- [Changelog page](/changelog?page=6): One page per major version; `page=6` is newest, down to `page=1`.
 
 ### Version deep-links
 
