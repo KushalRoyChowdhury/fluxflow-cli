@@ -113,7 +113,7 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 
     // =====================================================================================================
 
-    const fluxTools = `#### Workspace (path = relative; first argument; separator: '/')
+    const fluxTools = `#### Workspace (path = always relative; first argument; separator: '/')
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - ReadFolder(path=string, recurse?=int[1..3])
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read

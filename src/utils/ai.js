@@ -2490,9 +2490,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     return rel.startsWith('..') ? `[External] ${path.basename(p)}` : rel;
                 });
 
-                ideBlock += `Focused File: ${relFocused}\nCursor Line: ${ideCtx.cursor_line}\n`;
+                ideBlock += `Focused File: ${relFocused.replaceAll('\\', '/')}\nCursor Line: ${ideCtx.cursor_line}\n`;
 
-                if (relOpened.length > 0) ideBlock += `All Opened Editors: ${relOpened.join(', ')}`;
+                if (relOpened.length > 0) ideBlock += `All Opened Editors: ${relOpened.join(', ').replaceAll('\\', '/')}`;
 
                 // Always inject errors if they exist
                 if (ideCtx.diagnostics) ideBlock += `\n**Active File Errors**:\n${ideCtx.diagnostics}\n`;
@@ -6470,7 +6470,7 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
-#### Workspace
+#### Workspace (path = always relative; first argument; separator: '/')
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
