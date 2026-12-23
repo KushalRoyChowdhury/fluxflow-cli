@@ -126,7 +126,6 @@ export const getCustomOpenAIStream = async function* (apiKey, model, contents, s
     // 2. Try with `reasoning_effort` only (for standard OpenAI / OpenRouter)
     // 3. Fallback to clean payload without reasoning parameters
     if (!response.ok && (response.status === 400 || response.status === 422) && (requestPayload.reasoning || requestPayload.reasoning_effort)) {
-        console.info("\n");
         // Step 1: Try reasoning: { effort } ONLY (remove reasoning_effort)
         if (requestPayload.reasoning && requestPayload.reasoning_effort) {
             const reasoningOnlyPayload = { ...requestPayload };
