@@ -6467,7 +6467,7 @@ Rules:
 ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clarification/decision is needed for a task` : ''}
 
 #### Web
-- WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
+- WebSearch(query=string, aiMode?=bool, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
 #### Workspace (path = always relative; first argument; separator: '/')

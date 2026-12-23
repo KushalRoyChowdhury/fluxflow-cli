@@ -2,9 +2,10 @@
 ![Flux Flow Hero](https://github.com/KushalRoyChowdhury/fluxflow-cli/blob/main/fluxflow.png)
 
 <p align="left">
-  <a href="https://github.com/KushalRoyChowdhury/fluxflow-cli"><img src="https://img.shields.io/badge/FluxFlow-v6-blue?style=plastic" alt="FluxFlow Version"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=plastic" alt="License MIT"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D22-green?style=plastic" alt="Node Compatibility"></a>
+  <a href="https://github.com/KushalRoyChowdhury/fluxflow-cli"><img src="https://img.shields.io/badge/FluxFlow-v6-blue" alt="FluxFlow Version"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License MIT"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node-%3E%3D22-green" alt="Node Compatibility"></a>
+  <a href="https://100milionseek.top/"><img src="https://img.shields.io/badge/Thanks%20to-100milionseek-10b981?labelColor=1f2328" alt="Thanks to 100milionseek"></a>
 </p>
 
 **A Beautiful, Autonomous Terminal AI Agent**
@@ -166,4 +167,5 @@ Flux Flow runs entirely locally on your machine.
 - **[fs-extra](https://www.npmjs.com/package/fs-extra)**: For robust file system operations.
 
 ---
+
 *Created as a demonstration of highly capable AI tooling.*

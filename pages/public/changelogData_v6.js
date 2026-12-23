@@ -1,4 +1,14 @@
 export const changelogData_v = {
+    "6.8.0": {
+        "note": "DECEMBER 24",
+        "added": [
+            "Added delayed startup pre-load for web tools, reducing search times significantly depending on hardware."
+        ],
+        "changed": [
+            "Improved stability."
+        ],
+        "fixes": []
+    },
     "6.7.0": {
         "note": "DECEMBER 23",
         "added": [],
