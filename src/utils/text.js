@@ -1338,14 +1338,14 @@ export const cleanSignals = (text, role = 'agent') => {
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
 
         // Strip XML/YAML/code fence wrappers around tool calls so raw wrappers are not shown in UI
-        if (result && (result.includes('[tool:') || result.includes('[action:'))) {
-            result = result.replace(/<(\w+)(?:[^>]*)>\s*([\s\S]*?\[(?:tool|action):[^\]]*\][\s\S]*?)\s*<\/\1>/gi, (match, tagName, innerContent) => {
-                if (innerContent && (innerContent.includes('[tool:') || innerContent.includes('[action:'))) return innerContent.trim();
+        if (result && (result.includes('[tool:') || result.includes('[action:') || result.includes('<tool:') || result.includes('<action:'))) {
+            result = result.replace(/<(\w+)(?:[^>]*)>\s*([\s\S]*?[\[<](?:tool|action):[^\]>]*[\]>][\s\S]*?)\s*<\/\1>/gi, (match, tagName, innerContent) => {
+                if (innerContent && (innerContent.includes('[tool:') || innerContent.includes('[action:') || innerContent.includes('<tool:') || innerContent.includes('<action:'))) return innerContent.trim();
                 return match;
             });
             if (bypassBacktick) {
                 result = result.replace(/```(?:tool|action|yaml|function|json)?\s*\n?([\s\S]*?)\n?\```/gi, (match, inner) => {
-                    if (inner.includes('[tool:') || inner.includes('[action:')) return inner.trim();
+                    if (inner.includes('[tool:') || inner.includes('[action:') || inner.includes('<tool:') || inner.includes('<action:')) return inner.trim();
                     return match;
                 });
             }
@@ -1448,16 +1448,17 @@ export const cleanSignals = (text, role = 'agent') => {
 
     // Secondary cleanup: strip any stray or orphaned tool invocation / argument fragments that leaked (guarded by backtick check)
     if (isAgentRole) {
-        // Strip any remaining complete/balanced tool patterns [action:Name(...)] or [tool:Name(...)]
-        result = result.replace(/\[\s*(?:tool|action):[a-zA-Z0-9_.]*\s*\([\s\S]*?\)\s*\]/gi, (match, offset, str) =>
+        // Strip any remaining complete/balanced tool patterns [action:Name(...)] or <action:Name(...)>
+        result = result.replace(/[\[<]\s*(?:tool|action):[a-zA-Z0-9_.]*\s*\([\s\S]*?\)\s*[\]>]/gi, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
-        // Strip unclosed streaming tool calls at the end: [action:Name(... or [tool:Name(...
-        result = result.replace(/\[\s*(?:tool|action):[a-zA-Z0-9_.]*[\s\S]*$/gi, (match, offset, str) =>
+        // Strip unclosed streaming tool calls at the end: [action:Name(... or <action:Name(...
+        result = result.replace(/[\[<]\s*(?:tool|action):[a-zA-Z0-9_.]*[\s\S]*$/gi, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
         // Strip orphaned parameter fragments that leaked when the tool prefix was cut (e.g. ="path/file.ext", arg2="val")] or path="...", startLine=...)]
-        result = result.replace(/^(?:\s*=\s*["'][^"'\n]*["']|\s*[a-zA-Z0-9_]+\s*=\s*(?:["'][^"'\n]*["']|\d+|true|false))(?:\s*,\s*[a-zA-Z0-9_]+\s*=\s*(?:["'][^"'\n]*["']|\d+|true|false))*\s*\)?\]\s*/gm, (match, offset, str) =>
+        // Require ')' before ']' or '>' so normal HTML/JSX attributes (e.g. class="foo">) are never stripped
+        result = result.replace(/^(?:\s*=\s*["'][^"'\n]*["']|\s*[a-zA-Z0-9_]+\s*=\s*(?:["'][^"'\n]*["']|\d+|true|false))(?:\s*,\s*[a-zA-Z0-9_]+\s*=\s*(?:["'][^"'\n]*["']|\d+|true|false))*\s*\)\s*[\]>]\s*/gm, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '');
-        result = result.replace(/(?:\r?\n|^)\s*=\s*["'][^"'\n]*["'][\s\S]*?\s*\)?\]\s*/g, (match, offset, str) =>
+        result = result.replace(/(?:\r?\n|^)\s*=\s*["'][^"'\n]*["'][^\r\n]*?\s*\)\s*[\]>]\s*/g, (match, offset, str) =>
             (!bypassBacktick && isInsideBacktick(str, offset)) ? match : '\n');
         // Strip raw DeepSeek DSML tool calls (complete, streaming/unclosed, orphaned parameter bodies, or stray tags)
         result = result.replace(REGEX_DSML_CALLS, (match, _tag, offset, str) =>

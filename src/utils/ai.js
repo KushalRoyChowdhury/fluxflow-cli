@@ -77,8 +77,8 @@ const RE_STUTTER_WORD_BOUNDARY = /^[^\w]+|[^\w]+$/g;
 const RE_STUTTER_NON_ALNUM = /[^a-z0-9]/gi;
 
 // ─── Live Streaming / Tool Sniffing – pre-compiled regexes ───
-const RE_TOOL_CALL_FUNC = /\[\s*(?:tool|action):(?:functions\.)?([a-z0-9_]+)\s*\(/gi;
-const RE_TOOL_CALL_ANY = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-z0-9_]+)\s*\(/gi;
+const RE_TOOL_CALL_FUNC = /[\[<]\s*(?:tool|action):(?:functions\.)?([a-z0-9_]+)\s*\(/gi;
+const RE_TOOL_CALL_ANY = /[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-z0-9_]+)\s*\(/gi;
 const RE_TOOL_PARTIAL_ARGS_FALLBACK = /(?:path|targetFile|TargetFile|directory|keyword|id|taskId|title|task)\s*=\s*\\?["']?([^\\"' \),]+)/;
 const RE_STRIP_QUOTES = /["']/g;
 const RE_BACKSLASH_SLASH = /\\/g;
@@ -162,10 +162,72 @@ const RE_XML_TAG_CLOSE = /\r?\n?<\/\w+(?:[^>]*)>/gi;
 
 export const stripNakedXmlTags = (str) => {
     if (!str || typeof str !== 'string') return str;
-    return str.replace(/(```[\s\S]*?```|`[^`]*`)|(<(?:\w+)(?:[^>]*)>\r?\n?|\r?\n?<\/\w+(?:[^>]*)>)/gi, (match, codeSpan) => {
+    return str.replace(/(```[\s\S]*?```|`[^`]*`)|(<(?!(?:action|tool):)(?:\w+)(?:[^>]*)>\r?\n?|\r?\n?<\/(?!(?:action|tool):)\w+(?:[^>]*)>)/gi, (match, codeSpan) => {
         if (codeSpan) return codeSpan;
         return '';
     });
+};
+
+export const normalizeToolCallBrackets = (str) => {
+    if (!str || typeof str !== 'string') return str;
+    if (!str.includes('<action:') && !str.includes('<tool:') && !str.includes('[action:') && !str.includes('[tool:')) return str;
+
+    let out = '';
+    let i = 0;
+    while (i < str.length) {
+        // Preserve code fences and inline backtick spans untouched
+        if (str[i] === '`') {
+            let tickLen = 0;
+            while (i + tickLen < str.length && str[i + tickLen] === '`') tickLen++;
+            const fence = '`'.repeat(tickLen);
+            const closeIdx = str.indexOf(fence, i + tickLen);
+            if (closeIdx !== -1) {
+                out += str.slice(i, closeIdx + tickLen);
+                i = closeIdx + tickLen;
+                continue;
+            }
+            out += fence;
+            i += tickLen;
+            continue;
+        }
+
+        const sub = str.slice(i);
+        const isToolStart = sub.startsWith('<action:') || sub.startsWith('<tool:') || sub.startsWith('[action:') || sub.startsWith('[tool:');
+        if (isToolStart) {
+            let inStr = null;
+            let parenBal = 0;
+            let foundParen = false;
+            let endIdx = -1;
+            for (let k = i; k < str.length; k++) {
+                const ch = str[k];
+                if (inStr) {
+                    if (ch === inStr) {
+                        let bCount = 0;
+                        for (let b = k - 1; b >= i && str[b] === '\\'; b--) bCount++;
+                        if (bCount % 2 === 0) inStr = null;
+                    }
+                } else {
+                    if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
+                    else if (ch === '(') { parenBal++; foundParen = true; }
+                    else if (ch === ')') parenBal--;
+                    else if (foundParen && parenBal <= 0 && (ch === ']' || ch === '>')) {
+                        endIdx = k;
+                        break;
+                    }
+                }
+            }
+
+            if (endIdx !== -1) {
+                out += '[' + str.slice(i + 1, endIdx) + ']';
+                i = endIdx + 1;
+                continue;
+            }
+        }
+
+        out += str[i];
+        i++;
+    }
+    return out;
 };
 
 export const stripTrailingFluffAfterTools = (text) => {
@@ -1274,14 +1336,14 @@ const translateKimiToolCalls = (text) => {
     return result;
 };
 
-const translateDeepSeekToolCalls = (text) => {
+const translateDeepSeekToolCalls = (text, { allowTruncated = true } = {}) => {
     if (!text || !text.includes('DSML')) return text;
 
     // Lightweight recursive-descent parser for DeepSeek DSML grammar:
     //   Calls     := <｜DSML｜calls> (Invoke | stray)* </｜DSML｜calls>?
     //   Invoke    := <｜DSML｜invoke name="..."> (Parameter | stray)* </｜DSML｜invoke>?
     //   Parameter := <｜DSML｜parameter name="..." ...> Value </｜DSML｜parameter>?
-    const RE_DSML_TAG = /<(\/?)\s*｜+\s*DSML\s*｜+\s*(calls|function_calls|invoke|parameter)\b([^>]*)>/gi;
+    const RE_DSML_TAG = /<(\/?)\s*[｜|]+\s*DSML\s*[｜|]+\s*(calls|function_calls|invoke|parameter)\b([^>]*)>/gi;
     const RE_ATTR_NAME = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
 
     const nextTagFrom = (pos) => {
@@ -1348,7 +1410,7 @@ const translateDeepSeekToolCalls = (text) => {
             }
         }
 
-        if (!openTag.name || (argPairs.length === 0 && !sawClose)) {
+        if (!openTag.name || (!sawClose && (!allowTruncated || argPairs.length === 0))) {
             return { action: '', nextPos: cursor };
         }
         const normToolName = normalizeCompatToolName(openTag.name);
@@ -1445,9 +1507,9 @@ const translateDeepSeekToolCalls = (text) => {
 };
 
 
-export const detectToolCalls = (text) => {
+export const detectToolCalls = (text, { isStreaming = false } = {}) => {
     if (!text) return [];
-    const translatedText = translateDeepSeekToolCalls(translateKimiToolCalls(text));
+    const translatedText = translateDeepSeekToolCalls(translateKimiToolCalls(text), { allowTruncated: !isStreaming });
     // Strip leading thinking block ONLY if the response starts with thinking
     const cleanText = stripLeadingThinking(translatedText);
     const results = [];
@@ -1483,7 +1545,7 @@ export const detectToolCalls = (text) => {
                 }
             } else {
                 // If we encounter a new unescaped tool/action invocation prefix before this one closed, abort this broken one
-                if (i > startIdx && (scanText.substring(i).startsWith('[action:') || scanText.substring(i).startsWith('[tool:'))) {
+                if (i > startIdx && (scanText.substring(i).startsWith('[action:') || scanText.substring(i).startsWith('[tool:') || scanText.substring(i).startsWith('<action:') || scanText.substring(i).startsWith('<tool:'))) {
                     break;
                 }
 
@@ -1495,10 +1557,10 @@ export const detectToolCalls = (text) => {
                     balance--;
                     if (balance === 0) {
                         closingParenIdx = i;
-                        // Look for closing ']'
+                        // Look for closing ']' or '>'
                         let j = i + 1;
                         while (j < scanText.length && /\s/.test(scanText[j])) j++;
-                        if (j < scanText.length && scanText[j] === ']') {
+                        if (j < scanText.length && (scanText[j] === ']' || scanText[j] === '>')) {
                             endIdx = j;
                             break;
                         }
@@ -1507,8 +1569,8 @@ export const detectToolCalls = (text) => {
             }
         }
 
-        // Repair logic if tool call wasn't properly closed with )]
-        if (endIdx === -1 && !inString) {
+        // Repair logic if tool call wasn't properly closed with )] (only after streaming completes)
+        if (!isStreaming && endIdx === -1 && !inString) {
             let lastNonWsIdx = scanText.length - 1;
             while (lastNonWsIdx > startIdx && /\s/.test(scanText[lastNonWsIdx])) {
                 lastNonWsIdx--;
@@ -1516,7 +1578,7 @@ export const detectToolCalls = (text) => {
 
             if (lastNonWsIdx > startIdx) {
                 const lastChar = scanText[lastNonWsIdx];
-                if (lastChar === ']' && closingParenIdx === -1) {
+                if ((lastChar === ']' || lastChar === '>') && closingParenIdx === -1) {
                     // Only ']' at the end -> treat as ')]'
                     closingParenIdx = lastNonWsIdx;
                     endIdx = lastNonWsIdx;
@@ -1547,7 +1609,7 @@ const diagnoseUnexecutedTools = (text) => {
     if (!text) return null;
     const cleanText = stripLeadingThinking(text);
     const issues = [];
-    const triggerRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
+    const triggerRegex = /[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
     const matches = [];
     let m;
     while ((m = triggerRegex.exec(cleanText)) !== null) {
@@ -3043,8 +3105,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                         // Translate raw DeepSeek DSML tool calls back to [action:...] so the model sees our standard format on the next loop
                         text = translateDeepSeekToolCalls(text);
+                        // Canonicalize <action:...>, <action:...], [action:...> to [action:...] before entering model context
+                        text = normalizeToolCallBrackets(text);
 
-                        if (!text.includes('[tool:') && !text.includes('[action:')) {
+                        if (!text.includes('[tool:') && !text.includes('[action:') && !text.includes('<tool:') && !text.includes('<action:')) {
                             return (systemSettings?.keepReasoningContext ? leadingThink : '') + text;
                         }
 
@@ -3058,7 +3122,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                         // Strip YAML/code fence wrappers around real executable tool calls: ```tool ... [tool:...] / [action:...] ... ```
                         text = text.replace(RE_TOOL_WRAPPER_CODE_FENCE, (match, inner) => {
-                            if (inner.includes('[tool:') || inner.includes('[action:')) return inner.trim();
+                            if (inner.includes('[tool:') || inner.includes('[action:') || inner.includes('<tool:') || inner.includes('<action:')) return inner.trim();
                             return match;
                         });
 
@@ -3072,14 +3136,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                         while (i < text.length) {
                             const idxTool = text.indexOf('[tool:', i);
                             const idxAction = text.indexOf('[action:', i);
-                            let toolIdx = -1;
-                            if (idxTool !== -1 && idxAction !== -1) {
-                                toolIdx = Math.min(idxTool, idxAction);
-                            } else if (idxTool !== -1) {
-                                toolIdx = idxTool;
-                            } else {
-                                toolIdx = idxAction;
-                            }
+                            const idxAngleTool = text.indexOf('<tool:', i);
+                            const idxAngleAction = text.indexOf('<action:', i);
+                            const candidates = [idxTool, idxAction, idxAngleTool, idxAngleAction].filter(idx => idx !== -1);
+                            const toolIdx = candidates.length > 0 ? Math.min(...candidates) : -1;
 
                             if (toolIdx === -1) {
                                 if (toolCallSegments.length === 0) {
@@ -3121,7 +3181,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
                                     else if (ch === '(') parenBal++;
                                     else if (ch === ')') parenBal--;
-                                    else if (ch === ']' && (parenBal <= 0 || parenBal === 1)) {
+                                    else if ((ch === ']' || ch === '>') && (parenBal <= 0 || parenBal === 1)) {
                                         endToolIdx = k;
                                         break;
                                     }
@@ -3132,7 +3192,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 while (lastNonWsIdx > toolIdx && /\s/.test(text[lastNonWsIdx])) lastNonWsIdx--;
                                 if (lastNonWsIdx > toolIdx) {
                                     const lastCh = text[lastNonWsIdx];
-                                    if ((lastCh === ')' && parenBal <= 0) || (lastCh === ']' && parenBal <= 1)) {
+                                    if ((lastCh === ')' && parenBal <= 0) || ((lastCh === ']' || lastCh === '>') && parenBal <= 1)) {
                                         endToolIdx = lastNonWsIdx;
                                     }
                                 }
@@ -3144,12 +3204,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 break;
                             }
 
-                            // Extract tool call intact (repairing missing ')' or ']' if needed)
+                            // Extract tool call intact (repairing missing ')' or ']'/'>' if needed)
                             let toolCallStr = text.substring(toolIdx, endToolIdx + 1);
-                            if (toolCallStr.endsWith(']') && parenBal === 1) {
-                                toolCallStr = toolCallStr.slice(0, -1) + ')]';
+                            if ((toolCallStr.endsWith(']') || toolCallStr.endsWith('>')) && parenBal === 1) {
+                                toolCallStr = toolCallStr.slice(0, -1) + ')' + toolCallStr.slice(-1);
                             } else if (toolCallStr.endsWith(')') && parenBal <= 0) {
-                                toolCallStr = toolCallStr + ']';
+                                toolCallStr = toolCallStr + (toolCallStr.startsWith('<') ? '>' : ']');
                             }
                             toolCallSegments.push(toolCallStr);
                             i = endToolIdx + 1;
@@ -3263,11 +3323,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     // 3. Strip code fences and inline backticks immediately wrapping [action:...] / [tool:...] in finalized context
                     for (const msg of finalContents) {
                         for (const part of msg.parts || []) {
-                            if (part && typeof part.text === 'string' && (part.text.includes('[action:') || part.text.includes('[tool:'))) {
+                            if (part && typeof part.text === 'string' && (part.text.includes('[action:') || part.text.includes('[tool:') || part.text.includes('<action:') || part.text.includes('<tool:'))) {
                                 // Strip single/triple code fences immediately enclosing a tool call: ```\n[action:...]\n``` -> [action:...]
-                                part.text = part.text.replace(/```(?:[a-zA-Z0-9_-]+)?\s*\n?(\[(?:action|tool):[\s\S]*?\)\s*\])\n?```/gi, '$1');
+                                part.text = part.text.replace(/```(?:[a-zA-Z0-9_-]+)?\s*\n?([\[<](?:action|tool):[\s\S]*?\)\s*[\]>])\n?```/gi, '$1');
                                 // Strip inline backticks immediately enclosing a tool call: `[action:...]` -> [action:...]
-                                part.text = part.text.replace(/`(\[(?:action|tool):[\s\S]*?\)\s*\])`/gi, '$1');
+                                part.text = part.text.replace(/`([\[<](?:action|tool):[\s\S]*?\)\s*[\]>])`/gi, '$1');
                             }
                         }
                     }
@@ -3798,6 +3858,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     const BUFFER_TYPES = {
                         tool: { startPrefix: '[tool', fullPrefix: '[tool:', endTag: ']' },
                         action: { startPrefix: '[action', fullPrefix: '[action:', endTag: ']' },
+                        tool_angle: { startPrefix: '<tool', fullPrefix: '<tool:', endTag: '>' },
+                        action_angle: { startPrefix: '<action', fullPrefix: '<action:', endTag: '>' },
                         end: { startPrefix: '[[END]]', fullPrefix: '[[END]]', endTag: '[[END]]' },
                         kimi_section: { startPrefix: '<|tool_calls_section_begin|>', fullPrefix: '<|tool_calls_section_begin|>', endTag: '<|tool_calls_section_end|>' },
                         kimi_call: { startPrefix: '<|tool_call_begin|>', fullPrefix: '<|tool_call_begin|>', endTag: '<|tool_call_end|>' },
@@ -3858,9 +3920,11 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                         while (remaining.length > 0) {
                             if (!isBufferingToolCall) {
-                                // Match the actual protocol starts: [tool:, [action: or [[END]]
+                                // Match the actual protocol starts: [tool:, [action:, <tool:, <action: or [[END]]
                                 const toolIdx = remaining.indexOf('[tool');
                                 const actionIdx = remaining.indexOf('[action');
+                                const angleToolIdx = remaining.indexOf('<tool');
+                                const angleActionIdx = remaining.indexOf('<action');
                                 const endIdx = remaining.indexOf('[[END]]');
                                 const kimiSectionIdx = remaining.indexOf('<|tool_calls_section_begin|>');
                                 const kimiCallIdx = remaining.indexOf('<|tool_call_begin|>');
@@ -4471,7 +4535,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             // [REAL-TIME TOOL EXECUTION]
                             // Only strip leading thoughts if response starts with thinking, keeping tool arguments 100% intact
                             const toolActionableText = stripLeadingThinking(turnText);
-                            const allToolsFound = detectToolCalls(toolActionableText);
+                            const allToolsFound = detectToolCalls(toolActionableText, { isStreaming: true });
                             while (allToolsFound.length > toolCallPointer) {
                                 // [ORDER PROTECTION] - Flush any pending Google text BEFORE tool execution
                                 // This ensures the tool call text reaches the frontend before the tool result packet.
@@ -5791,7 +5855,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                     if (toolCallBuffer) {
                         const leftover = toolCallBuffer;
-                        const isLikelyTool = (activeBufferType === 'tool' || activeBufferType === 'action') && (leftover.startsWith('[tool:') || leftover.startsWith('[action:'));
+                        const isLikelyTool = (activeBufferType === 'tool' || activeBufferType === 'action' || activeBufferType === 'tool_angle' || activeBufferType === 'action_angle') && (leftover.startsWith('[tool:') || leftover.startsWith('[action:') || leftover.startsWith('<tool:') || leftover.startsWith('<action:'));
                         toolCallBuffer = '';
                         isBufferingToolCall = false;
                         activeBufferType = null;
@@ -6129,7 +6193,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     const scanText = maskCodeSpans(maskedToolText);
 
                     // Find all attempted tool triggers outside code spans and outside valid executed tools
-                    const triggerRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
+                    const triggerRegex = /[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
                     const unclosedSegments = [];
                     const triggerIndices = [];
                     let trigMatch;
@@ -6164,7 +6228,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     const executedTools = detectToolCalls(toolActionableText);
                     const maskedToolText = maskExecutedTools(toolActionableText, executedTools);
                     const scanText = maskCodeSpans(maskedToolText);
-                    const attemptedToolsCount = (scanText.match(/\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi) || []).length;
+                    const attemptedToolsCount = (scanText.match(/[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi) || []).length;
                     if (wasToolCalledInLastLoop || (detectedAnyToolCalls && attemptedToolsCount > 0) || attemptedToolsCount > 0) {
                         const diag = diagnoseUnexecutedTools(toolActionableText);
                         const errorMsg = diag

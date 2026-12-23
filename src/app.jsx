@@ -391,7 +391,7 @@ const ResolutionModal = ({ data, onResolve, onEdit, theme = 'Dark' }) => {
 
 const parseAgentText = (text) => {
     const blocks = [];
-    const toolRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-z0-9_]+)\s*\(/gi;
+    const toolRegex = /[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-z0-9_]+)\s*\(/gi;
 
     let lastIdx = 0;
     let match;
@@ -920,7 +920,7 @@ export default function App({ args = [] }) {
     const appendStreamText = (chunkText) => {
         if (systemSettings.progressiveRendering && typewriterTickRef.current) {
             const trimmed = chunkText.trim();
-            const isToolBlock = (trimmed.startsWith('[action:') || trimmed.startsWith('[tool:')) && trimmed.endsWith(']');
+            const isToolBlock = (trimmed.startsWith('[action:') || trimmed.startsWith('[tool:') || trimmed.startsWith('<action:') || trimmed.startsWith('<tool:')) && (trimmed.endsWith(']') || trimmed.endsWith('>'));
             if (isToolBlock) {
                 // Pass tool call blocks atomically as 1 single piece so typewriter never splits arguments
                 typewriterQueueRef.current.push(chunkText);
@@ -5079,7 +5079,7 @@ export default function App({ args = [] }) {
                         let sanitizedAgentText = rawTrimmedText;
                         // Mask code fences (```...```) and inline backticks (`...`) so code examples are 100% ignored
                         const maskedScanText = maskCodeSpans(sanitizedAgentText);
-                        const toolTriggerRegex = /\[\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
+                        const toolTriggerRegex = /[\[<]\s*(?:tool:(?:functions\.)?|action:(?:functions\.)?|action:)([a-zA-Z0-9_]+)\s*\(/gi;
                         const triggerStarts = [];
                         let m;
                         while ((m = toolTriggerRegex.exec(maskedScanText)) !== null) {
@@ -6101,7 +6101,7 @@ export default function App({ args = [] }) {
                             // [HARDENING] Reset balance and look for outer bracket in context
                             toolCallBalance = 0;
                             inToolCallString = null;
-                            if (chunkText.includes('[tool:') || chunkText.includes('[action:')) toolCallBalance = 0; // The '[' will be counted in the loop
+                            if (chunkText.includes('[tool:') || chunkText.includes('[action:') || chunkText.includes('<tool:') || chunkText.includes('<action:')) toolCallBalance = 0; // The '[' or '<' will be counted in the loop
                         }
 
                         if (inToolCall) {
@@ -6114,8 +6114,8 @@ export default function App({ args = [] }) {
                                 }
 
                                 if (!inToolCallString) {
-                                    if (char === '(' || char === '[') toolCallBalance++;
-                                    else if (char === ')' || char === ']') toolCallBalance--;
+                                    if (char === '(' || char === '[' || char === '<') toolCallBalance++;
+                                    else if (char === ')' || char === ']' || char === '>') toolCallBalance--;
                                 }
                             }
                             if (toolCallBalance <= 0 && !inToolCallString) {
