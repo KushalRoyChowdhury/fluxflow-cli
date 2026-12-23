@@ -793,5 +793,9 @@ Context:
         try { fsMod.default.ensureDirSync(playgroundDir); process.chdir(playgroundDir); } catch (e) { /* ignore */ }
     }
 
+    // Eagerly load the browser pool so persistent mode can arm its 3s auto-start.
+    // Otherwise the module is only reached lazily via tools.js on first web_search/web_scrape/write_pdf.
+    import('./utils/browser_pool.js').catch(() => { /* pool init is best-effort */ });
+
     render(<App args={process.argv.slice(2)} />, { exitOnCtrlC: false });
 }

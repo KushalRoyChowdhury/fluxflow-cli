@@ -3,6 +3,12 @@ import { getPuppeteerConfig } from './puppeteer_helper.js';
 
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes
 
+// Default (unset or anything other than 'false'): auto-start 3s after module load and
+// keep the browser alive in the background until the main process exits.
+// Set PERSISTENT_BROWSER='false' to restore lazy start on first hit + 60m idle TTL.
+const PERSISTENT_BROWSER = process.env.PERSISTENT_BROWSER !== 'false';
+const AUTO_START_DELAY_MS = 3000;
+
 let browserInstance = null;
 let launchPromise = null;
 let idleTimer = null;
@@ -38,6 +44,7 @@ function clearIdleTimer() {
 
 function scheduleIdleClose() {
     clearIdleTimer();
+    if (PERSISTENT_BROWSER) return; // persistent mode: never idle-close
     if (activeUsers > 0) return;
     idleTimer = setTimeout(() => {
         idleTimer = null;
@@ -57,30 +64,33 @@ function teardown() {
     }
 }
 
+function ensureBrowser() {
+    const existing = browserInstance;
+    if (existing && existing.connected) return Promise.resolve(existing);
+
+    if (!launchPromise) {
+        browserInstance = null;
+        launchPromise = launch()
+            .then((b) => {
+                browserInstance = b;
+                launchPromise = null;
+                return b;
+            })
+            .catch((err) => {
+                browserInstance = null;
+                launchPromise = null;
+                throw err;
+            });
+    }
+    return launchPromise;
+}
+
 export async function acquireBrowser() {
     clearIdleTimer();
     activeUsers++;
 
     try {
-        let browser = browserInstance;
-
-        if (!browser || !browser.connected) {
-            if (!launchPromise) {
-                browserInstance = null;
-                launchPromise = launch()
-                    .then((b) => {
-                        browserInstance = b;
-                        return b;
-                    })
-                    .catch((err) => {
-                        browserInstance = null;
-                        launchPromise = null;
-                        throw err;
-                    });
-            }
-            browser = await launchPromise;
-            launchPromise = null;
-        }
+        const browser = await ensureBrowser();
 
         if (!browser || !browser.connected) {
             throw new Error('BROWSER_DISCONNECTED');
@@ -120,6 +130,17 @@ export async function withBrowserPage(fn) {
 
 export async function shutdownBrowser() {
     teardown();
+}
+
+// Persistent mode: warm the browser up 3s after module load and keep it alive.
+if (PERSISTENT_BROWSER) {
+    const autoStartTimer = setTimeout(() => {
+        ensureBrowser().catch((err) => {
+            console.error('[browser_pool] auto-start failed:', err?.message || err);
+        });
+    }, AUTO_START_DELAY_MS);
+    // Never keep the Node process alive just for the auto-start countdown
+    if (typeof autoStartTimer.unref === 'function') autoStartTimer.unref();
 }
 
 // Best-effort synchronous cleanup so Chromium does not outlive the process
