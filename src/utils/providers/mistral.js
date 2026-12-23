@@ -60,7 +60,6 @@ export const getMistralStream = async function* (apiKey, model, contents, system
         stream: true,
         temperature: temperature,
         prompt_cache_key: promptCacheKey,
-        tools: [], // Forcing models not to fallback to API function calls
         tool_choice: "none"
     };
 

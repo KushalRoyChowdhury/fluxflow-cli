@@ -58,7 +58,6 @@ export const getXKiroStream = async function* (apiKey, model, contents, systemIn
         stream: true,
         stream_options: { include_usage: true },
         temperature: temperature,
-        tools: [],
         tool_choice: "none"
     };
 

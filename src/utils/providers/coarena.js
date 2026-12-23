@@ -58,7 +58,6 @@ export const getCoArenaStream = async function* (apiKey, model, contents, system
         stream: true,
         stream_options: { include_usage: true },
         temperature: temperature,
-        tools: [],
         tool_choice: "none"
     };
 

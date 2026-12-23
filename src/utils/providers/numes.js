@@ -125,7 +125,6 @@ export const getNumesStream = async function* (apiKey, model, contents, systemIn
         stream: true,
         stream_options: { include_usage: true },
         temperature: temperature,
-        tools: [],           // prevent models from falling back to API function calls
         tool_choice: 'none',
         session_id: sessionId  // body wins over the X-Session-Id header
     };

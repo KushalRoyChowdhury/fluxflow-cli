@@ -63,7 +63,6 @@ export const getCustomOpenAIStream = async function* (apiKey, model, contents, s
         stream: true,
         stream_options: { include_usage: true },
         temperature: temperature,
-        tools: [],
         tool_choice: "none"
     };
 
