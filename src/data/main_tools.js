@@ -117,7 +117,7 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - ReadFolder(path=string, recurse?=int[1..3])
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
+- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi-task: create Goals before starting. get + markDone marks complete` : ''}
 ${_cachedAdvanceRollback ? `
@@ -127,7 +127,7 @@ Info: initial = current task prompt. Revert id = turn before disaster (eg. disas
 #### Sub Agent
 Default to using subagents whenever helpful, no user nudge needed
 Invocations:
-• Invoke, async/background, ≤7 parallel. Parallelize tasks
+• Invoke, async/background. Parallelize tasks
 • InvokeSync, sync/blocking. Sequential, repetitive or delegated tasks
 - InvokeSync/Invoke(title=string, task=string, id?=string). task: detailed steps & file paths. id: unique=new, existing=resume subagent
 - Await(id=string, timeout?=int[..180])
@@ -156,15 +156,16 @@ Invocations:
 
     return `
 ## ACTIONS
-In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
+In chat output the exact format \`[action:ActionName(arg1="value1")]\`
 Rules:
+- String based action protocol
 - Max ${maxToolLimit} actions/turn
 ${mode === 'Flux' || mode.toLowerCase() === 'fluxcu' ? `${fluxInstructions}` : ""}
 #### User Communication
 - AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution
 
 #### Web
-- WebSearch(query=string, aiMode?=bool:false, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
+- WebSearch(query=string, aiMode?=bool, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
 - WebScrape(url=string)
 
 ${mode === 'ICU' ? `${computerTools}` : mode === 'FluxCU' ? `${fluxTools}\n${computerTools}` : mode === 'Flux' ? `${fluxTools}` : `${flowTools}`}`.trim();

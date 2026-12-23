@@ -6455,13 +6455,13 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
 
     const maxToolLimit = process.env.MAX_TOOL_LIMIT || '3';
 
-    const providedToolsSection = `-- ACTIONS (path = relative to CWD, path separator: '/') --
-In chat output the format \`[action:ActionName(arg1="value1")]\` in NEW line
+    const providedToolsSection = `## ACTIONS (path = relative to CWD, path separator: '/')
+In chat output the exact format \`[action:ActionName(arg1="value1")]\`
 Rules:
+- String based action protocol
 - Max ${maxToolLimit} actions/turn
 - JSON escape literal sequences, backslash: \\\\, newLine: \\\\n
 
-## Provided Actions
 #### Communication
 - AskUser(question=string, optionA?="title::description", ...max4). Mid task Ambiguity Resolution with user
 ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clarification/decision is needed for a task` : ''}
@@ -6474,7 +6474,7 @@ ${isAsync ? `- AskMain(question=string). Communicate with parent agent when clar
 - ReadFolder(path=string, recurse?=int[1..3])
 - ReadFile(path=string, startLine?=int, endLine?=int)
 - CodeSearch(keyword="regex OR word match", path?="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small searchString. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences & indentation heavy. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
+- PatchFile(path=string, replaceAll?=bool, searchContent1="string match OR line anchor", newContent1=string, ...max15). Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
 - WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}`.trim();
 
