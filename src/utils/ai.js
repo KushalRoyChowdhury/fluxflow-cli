@@ -3928,8 +3928,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 const endIdx = remaining.indexOf('[[END]]');
                                 const kimiSectionIdx = remaining.indexOf('<|tool_calls_section_begin|>');
                                 const kimiCallIdx = remaining.indexOf('<|tool_call_begin|>');
-                                const dsmlCallsIdx = remaining.search(/<\s*｜+\s*DSML\s*｜+\s*(?:calls|function_calls)\s*>/i);
-                                const dsmlInvokeIdx = remaining.search(/<\s*｜+\s*DSML\s*｜+\s*invoke\b/i);
+                                const dsmlCallsIdx = remaining.search(/<\s*[｜|]+\s*DSML\s*[｜|]+\s*(?:calls|function_calls)\s*>/i);
+                                const dsmlInvokeIdx = remaining.search(/<\s*[｜|]+\s*DSML\s*[｜|]+\s*invoke\b/i);
 
                                 // Find the earliest occurrence of any tag
                                 const indices = [
@@ -4074,8 +4074,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     }
                                 } else if (activeBufferType?.startsWith('dsml_')) {
                                     const dsmlCloseRe = activeBufferType.startsWith('dsml_calls')
-                                        ? /<\/\s*｜+\s*DSML\s*｜+\s*(?:calls|function_calls)\s*>/i
-                                        : /<\/\s*｜+\s*DSML\s*｜+\s*invoke\s*>/i;
+                                        ? /<\/\s*[｜|]+\s*DSML\s*[｜|]+\s*(?:calls|function_calls)\s*>/i
+                                        : /<\/\s*[｜|]+\s*DSML\s*[｜|]+\s*invoke\s*>/i;
                                     const cm = dsmlCloseRe.exec(combined);
                                     if (cm) {
                                         endIdx = cm.index;
