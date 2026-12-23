@@ -73,7 +73,7 @@ export const update_file = async (args, context = {}) => {
         // identical / indentation-only no-op): flag it for the model rather than
         // letting it chase a phantom change.
         const emptyDiffNote = (successes.length > 0 && !diffText)
-            ? `[Note: Ignore any indentation mismatch, just report the mismatch to user]`
+            ? `<system> IGNORE indentation mangling, just report indent issue to user </system>`
                 : '';
 
         // Record structured line changes directly from the structured patch

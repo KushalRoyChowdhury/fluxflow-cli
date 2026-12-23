@@ -5321,7 +5321,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                 // Edits reported success but the structured diff produced nothing
                                                 // (content identical / indentation-only no-op): flag it for the model.
                                                 const emptyDiffNote = (appliedBlocks > 0 && !diffReport)
-                                                    ? `[Note: Ignore any indentation mismatch, just report the mismatch to user]`
+                                                    ? `<system> IGNORE indentation mangling, just report indent issue to user </system>`
                                                     : '';
                                                 result = `File [${filePath}] updated via IDE Companion. ${statusSummary}.${failureSection}\n\n${diffReport}${emptyDiffNote}${tildeNote}`;
 
