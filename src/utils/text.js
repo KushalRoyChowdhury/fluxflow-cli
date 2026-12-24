@@ -1405,15 +1405,18 @@ export const cleanSignals = (text, role = 'agent') => {
 
             let startIdx = triggerIdxToUse;
             let hasOuterBracket = false;
+            let hasOuterAngle = false;
 
             let k = triggerIdxToUse - 1;
             while (k >= 0 && /\s/.test(result[k])) k--;
-            if (k >= 0 && result[k] === '[') {
+            if (k >= 0 && (result[k] === '[' || result[k] === '<')) {
                 startIdx = k;
                 hasOuterBracket = true;
+                hasOuterAngle = result[k] === '<';
             }
 
             let balance = 0;
+            let bracketBalance = 0;
             let foundStart = false;
             let inString = null;
             let j = triggerIdxToUse;
@@ -1422,16 +1425,47 @@ export const cleanSignals = (text, role = 'agent') => {
                 const char = result[j];
                 if (!inString && (char === "'" || char === '"' || char === '`')) {
                     inString = char;
-                } else if (inString && char === inString && result[j - 1] !== '\\') {
-                    inString = null;
+                } else if (inString && char === inString) {
+                    let backslashCount = 0;
+                    for (let b = j - 1; b >= startIdx && result[b] === '\\'; b--) {
+                        backslashCount++;
+                    }
+                    if (backslashCount % 2 === 0) {
+                        inString = null;
+                    }
                 }
 
                 if (!inString) {
+                    if (foundStart && j > triggerIdxToUse && (
+                        result.startsWith('[action:', j) || result.startsWith('[tool:', j) ||
+                        result.startsWith('<action:', j) || result.startsWith('<tool:', j)
+                    )) {
+                        result = result.substring(0, startIdx) + result.substring(j);
+                        break;
+                    }
                     if (char === '(') {
                         balance++;
                         foundStart = true;
                     } else if (char === ')') {
                         balance--;
+                    } else if (foundStart && char === '[') {
+                        bracketBalance++;
+                    } else if (foundStart && char === ']' && bracketBalance > 0) {
+                        bracketBalance--;
+                    } else if (
+                        foundStart &&
+                        hasOuterBracket &&
+                        balance === 1 &&
+                        bracketBalance === 0 &&
+                        (char === ']' || (char === '>' && hasOuterAngle))
+                    ) {
+                        // Missing ')' before closing ']' or '>' (matches ai.js detectToolCalls repair)
+                        let endIdx = j;
+                        while (endIdx + 1 < result.length && (result[endIdx + 1] === ']' || result[endIdx + 1] === '>')) {
+                            endIdx++;
+                        }
+                        result = result.substring(0, startIdx) + result.substring(endIdx + 1);
+                        break;
                     }
                 }
 
@@ -1440,7 +1474,10 @@ export const cleanSignals = (text, role = 'agent') => {
                     if (hasOuterBracket) {
                         let m = j + 1;
                         while (m < result.length && /\s/.test(result[m])) m++;
-                        if (m < result.length && result[m] === ']') {
+                        if (m < result.length && (result[m] === ']' || result[m] === '>')) {
+                            while (m + 1 < result.length && (result[m + 1] === ']' || result[m + 1] === '>')) {
+                                m++;
+                            }
                             endIdx = m;
                         }
                     }

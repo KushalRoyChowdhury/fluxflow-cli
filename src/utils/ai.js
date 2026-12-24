@@ -196,8 +196,11 @@ export const normalizeToolCallBrackets = (str) => {
         if (isToolStart) {
             let inStr = null;
             let parenBal = 0;
+            let bracketBal = 0;
             let foundParen = false;
-            let endIdx = -1;
+            let firstEndIdx = -1;
+            let lastEndIdx = -1;
+            let missingParen = false;
             for (let k = i; k < str.length; k++) {
                 const ch = str[k];
                 if (inStr) {
@@ -210,16 +213,35 @@ export const normalizeToolCallBrackets = (str) => {
                     if (ch === '"' || ch === "'" || ch === '`') inStr = ch;
                     else if (ch === '(') { parenBal++; foundParen = true; }
                     else if (ch === ')') parenBal--;
+                    else if (foundParen && ch === '[') bracketBal++;
+                    else if (foundParen && ch === ']' && bracketBal > 0) bracketBal--;
                     else if (foundParen && parenBal <= 0 && (ch === ']' || ch === '>')) {
-                        endIdx = k;
+                        firstEndIdx = k;
+                        lastEndIdx = k;
+                        while (lastEndIdx + 1 < str.length && (str[lastEndIdx + 1] === ']' || str[lastEndIdx + 1] === '>')) {
+                            lastEndIdx++;
+                        }
+                        break;
+                    } else if (
+                        foundParen &&
+                        parenBal === 1 &&
+                        bracketBal === 0 &&
+                        (ch === ']' || (ch === '>' && str[i] === '<'))
+                    ) {
+                        firstEndIdx = k;
+                        lastEndIdx = k;
+                        while (lastEndIdx + 1 < str.length && (str[lastEndIdx + 1] === ']' || str[lastEndIdx + 1] === '>')) {
+                            lastEndIdx++;
+                        }
+                        missingParen = true;
                         break;
                     }
                 }
             }
 
-            if (endIdx !== -1) {
-                out += '[' + str.slice(i + 1, endIdx) + ']';
-                i = endIdx + 1;
+            if (firstEndIdx !== -1) {
+                out += '[' + str.slice(i + 1, firstEndIdx) + (missingParen ? ')]' : ']');
+                i = lastEndIdx + 1;
                 continue;
             }
         }
@@ -1561,6 +1583,9 @@ export const detectToolCalls = (text, { isStreaming = false } = {}) => {
                         let j = i + 1;
                         while (j < scanText.length && /\s/.test(scanText[j])) j++;
                         if (j < scanText.length && (scanText[j] === ']' || scanText[j] === '>')) {
+                            while (j + 1 < scanText.length && (scanText[j + 1] === ']' || scanText[j + 1] === '>')) {
+                                j++;
+                            }
                             endIdx = j;
                             break;
                         }
@@ -1579,8 +1604,12 @@ export const detectToolCalls = (text, { isStreaming = false } = {}) => {
             if (lastNonWsIdx > startIdx) {
                 const lastChar = scanText[lastNonWsIdx];
                 if ((lastChar === ']' || lastChar === '>') && closingParenIdx === -1) {
-                    // Only ']' at the end -> treat as ')]'
-                    closingParenIdx = lastNonWsIdx;
+                    // Only ']' at the end -> treat as ')]' (strip trailing duplicate ']' / '>')
+                    let firstClosingIdx = lastNonWsIdx;
+                    while (firstClosingIdx - 1 > startIdx && (scanText[firstClosingIdx - 1] === ']' || scanText[firstClosingIdx - 1] === '>')) {
+                        firstClosingIdx--;
+                    }
+                    closingParenIdx = firstClosingIdx;
                     endIdx = lastNonWsIdx;
                 } else if (lastChar === ')' && closingParenIdx === lastNonWsIdx) {
                     // Only ')' at the end -> treat as ')]'
@@ -2700,9 +2729,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
         let taggedContextStr = '';
         if (taggedContextBlocks.length > 0) {
-            taggedContextStr = `\n[Tagged File Contents] Auto Read User Tagged files by System${isBinaryAttached ? ', attached below & multimodal part' : ''}. No need to re-read\n` + taggedContextBlocks.join('\n\n') + '\n[Tagged File Contents]\n';
+            taggedContextStr = `\n<tagged> Auto Read User Tagged files by System${isBinaryAttached ? ', attached below & multimodal part' : ''}. No need to re-read\n` + taggedContextBlocks.join('\n\n') + '\n</tagged>\n';
         } else if (isBinaryAttached) {
-            taggedContextStr = '\n[Tagged File Contents] Auto Read User Tagged files by System & attached as multimodal part. No need to re-read [Tagged File Contents]\n';
+            taggedContextStr = '\n<tagged> Auto Read User Tagged files by System & attached as multimodal part. No need to re-read </tagged>\n';
         }
 
         // Strip the backslash from the user prompt sent to the model so they see @[file] instead of \@[file]
@@ -6236,9 +6265,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             : `<system> Failed to execute ${attemptedToolsCount > 0 ? attemptedToolsCount : 1} action${attemptedToolsCount > 1 ? 's' : ''}. Verify proper structure compliance [action:ActionName(arg="value")] & try again </system>`;
                         modifiedHistory.push({ role: 'user', text: errorMsg });
                         await incrementUsage('toolFailure');
-                        yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Model produced malformed tool call`)}\n` };
+                        yield { type: 'visual_feedback', content: `\n${colorMainWords(`✘  Model produced malformed tool call`)}\n` };
                     } else {
-                        yield { type: 'visual_feedback', content: `\n ${colorMainWords(`✘  Loop Detected`)}\n` };
+                        yield { type: 'visual_feedback', content: `\n${colorMainWords(isStutteringLoop || isThinkingLoop ? '✘  Loop Detected' : '✘  Model produced malformed tool call')}\n` };
                         modifiedHistory.push({ role: 'user', text: `<system> ${isStutteringLoop && !isThinkingLoop ? `Stuttering Detected by Internal System. Re-calibrate your response & proceed.` : `${isThinkingLoop ? 'Thinking Budget exceeded for current Effort Level' : ''}. ${isThinkingLoop ? 'If you have planned the task, prioritize execution/output' : 'Failed to execute few actions. Try again with proper syntax. [action:ActionName(...)]'}`} </system>` });
                     }
                     isThinkingLoop = false;
