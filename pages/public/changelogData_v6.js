@@ -1,4 +1,16 @@
 export const changelogData_v = {
+    "6.9.0": {
+        "note": "DECEMBER 25",
+        "added": [
+            "Added image resolution limit & normalization to `720p` on multimodal reads."
+        ],
+        "changed": [
+            "Improved handling of tool delimiter variations across models.",
+            "Improved DSML compatibility.",
+            "Updated FluxFlow Companion to `v1.10.3`."
+        ],
+        "fixes": []
+    },
     "6.8.0": {
         "note": "DECEMBER 24",
         "added": [
