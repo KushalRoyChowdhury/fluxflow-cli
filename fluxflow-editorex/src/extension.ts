@@ -1539,13 +1539,27 @@ export function activate(context: vscode.ExtensionContext) {
         const docPath = doc.fileName;
         const currentContent = doc.getText();
         const lastContent = lastKnownStates.get(docPath);
+
+        // Ignore events with no actual content changes (e.g. dirty-state or metadata changes)
+        if (!e.contentChanges || e.contentChanges.length === 0) {
+            lastKnownStates.set(docPath, currentContent);
+            return;
+        }
+
+        // Only track edits made in the active editor (by the user's cursor)
+        const activeEditor = vscode.window.activeTextEditor;
+        if (!activeEditor || activeEditor.document.uri.toString() !== doc.uri.toString()) {
+            lastKnownStates.set(docPath, currentContent);
+            return;
+        }
+
         if (lastContent !== undefined && lastContent !== currentContent) {
             const currentLines = currentContent.split(/\r?\n/);
             const lastLines = lastContent.split(/\r?\n/);
 
             // Capture baseline content if not already present
             if (!manualEditBaseContents.has(docPath)) {
-                manualEditBaseContents.set(docPath, lastLines);
+                manualEditBaseContents.set(docPath, [...lastLines]);
             }
             const baseLines = manualEditBaseContents.get(docPath)!;
 
@@ -1554,35 +1568,98 @@ export function activate(context: vscode.ExtensionContext) {
                 fileMap = new Map<number, { original: string; modified: string; timestamp: number }>();
             }
 
-            const now = Date.now();
-            currentLines.forEach((line, idx) => {
-                const trimmedCur = line.trim();
-                const trimmedLast = lastLines[idx] !== undefined ? lastLines[idx].trim() : "";
-                const originalLine = baseLines[idx] !== undefined ? baseLines[idx] : "";
-                const trimmedOriginal = originalLine.trim();
+            // Apply changes bottom-to-top so line shifts from earlier changes don't skew later ranges.
+            const sortedChanges = [...e.contentChanges].sort((a, b) => {
+                if (b.range.start.line !== a.range.start.line) {
+                    return b.range.start.line - a.range.start.line;
+                }
+                return b.range.start.character - a.range.start.character;
+            });
 
-                // If indentation changed but content is the same as previous line, do nothing
-                if (trimmedCur === trimmedLast) {
-                    // But if this line was previously marked edited and is now identical to original baseline, clear it
-                    if (trimmedCur === trimmedOriginal && fileMap!.has(idx + 1)) {
-                        fileMap!.delete(idx + 1);
+            // Track only the 0-based line numbers directly touched by contentChanges (in post-edit coordinates)
+            const touchedLines = new Set<number>();
+
+            for (const change of sortedChanges) {
+                const startLine = change.range.start.line;
+                const endLine = change.range.end.line;
+                const oldSpan = endLine - startLine;
+                const insertedNewlines = (change.text.match(/\r?\n/g) || []).length;
+                const lineDelta = insertedNewlines - oldSpan;
+
+                // When inserting newlines strictly at column 0 of a line (e.g. Enter at line start),
+                // the existing line shifts down instead of staying anchored at startLine.
+                const insertAtLineStart = oldSpan === 0 && insertedNewlines > 0 && change.range.start.character === 0;
+
+                if (lineDelta !== 0) {
+                    // 1. Shift existing touched lines forward in our touchedLines set
+                    const shiftedTouched = new Set<number>();
+                    const shiftBoundary0 = insertAtLineStart ? startLine : endLine;
+                    for (const ln of touchedLines) {
+                        if (ln > shiftBoundary0 || (insertAtLineStart && ln === startLine)) {
+                            shiftedTouched.add(ln + lineDelta);
+                        } else if (ln <= startLine) {
+                            shiftedTouched.add(ln);
+                        }
                     }
-                    return;
+                    touchedLines.clear();
+                    for (const ln of shiftedTouched) touchedLines.add(ln);
+
+                    // 2. Shift baseline lines so shifted-but-unedited lines still match their own original
+                    if (lineDelta > 0) {
+                        const insertIdx = insertAtLineStart ? startLine : startLine + 1;
+                        const blanks = new Array<string>(lineDelta).fill('');
+                        baseLines.splice(insertIdx, 0, ...blanks);
+                    } else {
+                        // lineDelta < 0: lines were deleted/merged
+                        baseLines.splice(startLine + 1, Math.abs(lineDelta));
+                    }
+
+                    // 3. Shift existing accumulated edit line numbers without marking them as newly edited
+                    const shiftedMap = new Map<number, { original: string; modified: string; timestamp: number }>();
+                    const shiftBoundary1 = shiftBoundary0 + 1; // 1-based
+                    for (const [lineNum, edit] of fileMap.entries()) {
+                        if (insertAtLineStart && lineNum >= startLine + 1) {
+                            shiftedMap.set(lineNum + lineDelta, edit);
+                        } else if (!insertAtLineStart && lineNum > shiftBoundary1) {
+                            shiftedMap.set(lineNum + lineDelta, edit);
+                        } else if (lineNum <= startLine + 1 && !insertAtLineStart) {
+                            shiftedMap.set(lineNum, edit);
+                        } else if (insertAtLineStart && lineNum < startLine + 1) {
+                            shiftedMap.set(lineNum, edit);
+                        }
+                        // Lines strictly inside (startLine+1, endLine+1] were deleted and are dropped
+                    }
+                    fileMap = shiftedMap;
                 }
 
-                // If content changed back to original baseline, discard it completely
+                // Mark only the lines directly modified by this change
+                for (let ln = startLine; ln <= startLine + insertedNewlines; ln++) {
+                    if (ln >= 0 && ln < currentLines.length) {
+                        touchedLines.add(ln);
+                    }
+                }
+            }
+
+            const now = Date.now();
+            for (const idx of touchedLines) {
+                const curLine = currentLines[idx] !== undefined ? currentLines[idx] : '';
+                const trimmedCur = curLine.trim();
+                const originalLine = baseLines[idx] !== undefined ? baseLines[idx] : '';
+                const trimmedOriginal = originalLine.trim();
+
+                // If content matches the original baseline (including newly inserted blank lines), clear/ignore
                 if (trimmedCur === trimmedOriginal) {
-                    fileMap!.delete(idx + 1);
+                    fileMap.delete(idx + 1);
                 } else {
                     // Bubble to most-recent (Map preserves insertion order).
-                    fileMap!.delete(idx + 1);
-                    fileMap!.set(idx + 1, {
+                    fileMap.delete(idx + 1);
+                    fileMap.set(idx + 1, {
                         original: trimmedOriginal,
                         modified: trimmedCur,
                         timestamp: now
                     });
                 }
-            });
+            }
 
             // Move the file map to the end to maintain insertion order of most recent edits
             accumulatedEdits.delete(docPath);
