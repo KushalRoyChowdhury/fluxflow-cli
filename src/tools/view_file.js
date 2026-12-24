@@ -320,9 +320,36 @@ export const view_file = async (args, context = {}) => {
             if (!isMultiModal) {
                 return `ERROR: Multimodality is not supported for the current model. Unable to load [${targetPath}].`;
             }
-            const buffer = fs.readFileSync(absolutePath);
-            const base64 = buffer.toString('base64');
+            let buffer = fs.readFileSync(absolutePath);
             const mimeType = mimeMap[ext];
+
+            // Scale/normalize images to fit within 720p (1280x720) at 90% quality
+            const imageExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
+            if (imageExtensions.includes(ext)) {
+                try {
+                    const { default: sharp } = await import('sharp');
+                    const pipeline = sharp(buffer)
+                        .rotate()
+                        .resize({
+                            width: 1280,
+                            height: 720,
+                            fit: 'inside',
+                            withoutEnlargement: true
+                        });
+
+                    if (ext === '.png') {
+                        buffer = await pipeline.png({ quality: 90 }).toBuffer();
+                    } else if (ext === '.webp') {
+                        buffer = await pipeline.webp({ quality: 90 }).toBuffer();
+                    } else {
+                        buffer = await pipeline.jpeg({ quality: 90 }).toBuffer();
+                    }
+                } catch (imgErr) {
+                    // Fallback to raw buffer if image normalization fails
+                }
+            }
+
+            const base64 = buffer.toString('base64');
 
             return {
                 text: `[BINARY FILE]: ${targetPath} (${mimeType}) - Loaded as multimodal part.`,
