@@ -2308,6 +2308,8 @@ export const getAIStream = async function* (modelName, history, settings, steeri
             }
         }
 
+        const WILDCARD_TOOLING_PROMPT = 'You cannot execute tools. Instead write the action string in chat you WOULD have written, without markdown wrappers. Then wait for system response';
+
         // Clean up past user turns in modifiedHistory to strip out bulky system metadata/directory structures
         modifiedHistory = modifiedHistory.map(msg => {
             if (msg.role === 'user' && msg.text) {
@@ -2332,8 +2334,17 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                     }
                 }
 
+                let finalText = extracted !== null ? extracted : txt;
+                if (msg.wildcardCached) {
+                    const cachedPrefix = `<system> ${WILDCARD_TOOLING_PROMPT} </system>`;
+                    if (!finalText.startsWith(cachedPrefix)) {
+                        finalText = `${cachedPrefix}\n\n${finalText}`;
+                    }
+                    return { ...msg, text: finalText };
+                }
+
                 if (extracted !== null) {
-                    return { ...msg, text: extracted };
+                    return { ...msg, text: finalText };
                 }
             }
             return { ...msg };
@@ -2738,7 +2749,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
         // Strip the backslash from the user prompt sent to the model so they see @[file] instead of \@[file]
         let cleanPromptForModel = cleanAgentText.replace(/\\(@\[[^\]]+\])/g, '$1');
 
-        const wildcardToolingPrompt = wildcardTooling ? 'You cannot execute tools. Instead write the action string in chat you WOULD have written, without markdown wrappers. Then wait for system response\n' : '';
+        const wildcardToolingPrompt = wildcardTooling ? `${WILDCARD_TOOLING_PROMPT}\n` : '';
 
         const isForceReasoning = process.env.forcedReasoning || false;
 
