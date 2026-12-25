@@ -1,4 +1,15 @@
 export const changelogData_v = {
+    "6.10.0": {
+        "note": "DECEMBER 25",
+        "added": [],
+        "changed": [
+            "Improved System Prompt efficiency (~350 tokens with tools)."
+        ],
+        "fixes": [
+            "Fixed a globbing error in Agent's Grep tool.",
+            "Fixed an issue where AI Search in WebSearch results were getting truncated unintended."
+        ]
+    },
     "6.9.0": {
         "note": "DECEMBER 25",
         "added": [
