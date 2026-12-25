@@ -97,13 +97,13 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
 
     const isWin = osDetected === 'Windows';
     const bashActive = isWin && preferBash && isBashAvailable();
-    let runSignature = `Run(command=string)`;
+    let runSignature = `Run(command)`;
     let runDesc = `Runs ${isWin ? (isPsAvailable() ? `powershell` : `windows CMD`) : `bash`} command`;
 
     if (bashActive) {
         const hasPs = isPwshAvailable() || isPsAvailable();
-        const fallbackParam = hasPs ? `forcePowershell?=bool:false` : `forceCwd?=bool:false`;
-        runSignature = `Run(command=string, ${fallbackParam})`;
+        const fallbackParam = hasPs ? `forcePowershell?=bool` : `forceCwd?=bool`;
+        runSignature = `Run(command, ${fallbackParam})`;
         runDesc = `Runs in git bash. Or force native shell`;
     }
 
@@ -115,26 +115,23 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
     // =====================================================================================================
 
     const fluxTools = `#### Workspace (path = relative; first argument; separator: '/')
-- ReadFile(path=string, startLine?=int, endLine?=int)
-- ReadFolder(path=string, recurse?=int[1..3])
-- CodeSearch(keyword="regex OR word match", path="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="${lineAnchorOnly ? '^LINE:start..end$' : 'string match OR line anchor'}", newContent1=string, ...max15). ${lineAnchorOnly ? 'Edits in same batch are drift proof. ' : 'Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. '}Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
-- WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
-- ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). If long multi step: create Goals before starting. get + markDone marks complete` : ''}
+- ReadFile(path, startLine?, endLine?)
+- ReadFolder(path, recurse?=1..3)
+- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
+- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof. ' : 'Line Anchor: ^int..int$ syntax, must for large blocks & escape sequences. replaceAll replaces every search match. '}MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call for same file edits
+- WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
+- ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). Multi step? Create first. get + markDone completes` : ''}
 ${_cachedAdvanceRollback ? `
 #### Emergency
 Info: initial = current task prompt. Revert id = turn before disaster (eg. disaster: turn_3 → revert: turn_2). Reason explicitly
-- EmergencyRollback(method="getCheckpoint/forceRevert", id=string). Rollback workspace in this agent loop. ONLY for catastrophic corruption. Before ending, verify no catastrophe. getCheckpoint: id excluded\n` : ''}${enableSubAgents ? `
+- EmergencyRollback(method="getCheckpoint/forceRevert", id). Rollback workspace in this agent loop. ONLY for catastrophic corruption. Before ending, verify no catastrophe. getCheckpoint: id excluded\n` : ''}${enableSubAgents ? `
 #### Sub Agent
-Default to using subagents whenever helpful
-Invocations:
-• Invoke, async/background. Parallelize tasks
-• InvokeSync, sync/blocking. Sequential, repetitive or delegated tasks
-- InvokeSync/Invoke(title=string, task=string, id?=string). task: detailed steps & file paths. id: unique=new, existing=resume subagent
-- Await(id=string, timeout?=int[..180])
-- GetProgress(id=string). Poll sparingly
-- Steer(id=string, message=string). Inject additional instruction into active async subagent
-- Cancel(id=string). Cancel async task ONLY if stalled or incorrect` : ''}`;
+Prefer subagents whenever helpful. Invoke: async, parallel tasks. InvokeSync: blocking. Sequential, repetitive or delegated
+- InvokeSync/Invoke(title, task, id?). task: detailed steps & paths. id: unique=new, existing=resume
+- Await(id, timeout?=..180)
+- GetProgress(id). Poll sparingly
+- Steer(id, message). Add instruction to active async
+- Cancel(id). ONLY if stalled or incorrect` : ''}`;
 // - FindFile(basename=string) // Didn't see enough use of this tool to justify its token usage. Models are smart enough to use Shell for such cases. Else CodeSearch already lists that from imports and dependency graph
 
     // =====================================================================================================
@@ -146,11 +143,11 @@ Invocations:
     // =====================================================================================================
 
     const computerTools = `#### Computer Use (Desktop Automation)
-- Click(gridId=int, type="single/double", button="left/middle/right", intendedClickText?=string, ocrCorrection=bool). Click target grid number, intendedClickText: literal text on screen (OCR scannable, upto 3 words). Double click desktop icons, clicking text? set ocrCorrection=true
-- Scroll(direction="up/down", gridId=int). Scrolls viewport, gridId to hover over window
-- KeyboardTyping(text=string, autoPressEnter?=bool). Type text string into currently active input. JSON escape literal escape sequences
-- KeyPress(key="key or ;-separated combination, eg: enter, back, backspace, clearInput, ctrl;c, alt;tab, f5, f11, alt;f4"). Press key, shortcut, function key (f1-f12), or clear active input field
-- RecaptureScreen(canvasMode?=bool:false). Request fresh gridded screenshot. Use canvasMode when static grid needed, like paint`;
+- Click(gridId=int, type="single/double", button="left/middle/right", intendedClickText?, ocrCorrection=bool). intendedClickText: literal screen text (upto 3 words). Double click desktop icons; text click? ocrCorrection=true
+- Scroll(direction="up/down", gridId=int). Scroll viewport; gridId hovers window
+- KeyboardTyping(text, autoPressEnter?=bool). Type into active input. JSON escape literal escape sequences
+- KeyPress(key="key or ;combo, eg: enter, back, backspace, clearInput, ctrl;c, alt;tab"). Press key, combo, f1-f12, or clear input
+- RecaptureScreen(canvasMode?=bool:false). Fresh gridded screenshot. canvasMode: static grid (eg paint)`;
 
     // - Drag(fromGridId=int, toGridId=int). Drag mouse from start grid number to target grid number
     // =====================================================================================================
@@ -163,11 +160,11 @@ Rules:
 - Max ${maxToolLimit} actions/turn
 ${mode === 'Flux' || mode.toLowerCase() === 'fluxcu' ? `${fluxInstructions}` : ""}
 #### User Communication
-- AskUser(question=string, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution
+- AskUser(question, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution
 
 #### Web
-- WebSearch(query=string, aiMode?=bool, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
-- WebScrape(url=string)
+- WebSearch(query, aiMode?=bool, limit?=3..10). Unknown, recent, fact/docs
+- WebScrape(url)
 
 ${mode === 'ICU' ? `${computerTools}` : mode === 'FluxCU' ? `${fluxTools}\n${computerTools}` : mode === 'Flux' ? `${fluxTools}` : `${flowTools}`}`.trim();
 };

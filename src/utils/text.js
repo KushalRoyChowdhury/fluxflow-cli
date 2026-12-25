@@ -3,6 +3,9 @@ import { DATA_DIR } from './paths.js';
 import fs from 'fs';
 import { structuredPatch } from 'diff';
 
+export const LINE_ANCHOR_RE = /^\^[ \t]*(\d+)(?:[ \t]*(?:\.\.|[:-])[ \t]*(\d+))?[ \t]*\$$/;
+export const isLineAnchor = (value) => typeof value === 'string' && LINE_ANCHOR_RE.test(value.trim());
+
 export const flattenString = (str) => {
     if (typeof str !== 'string') return str;
     return str.length > 12 ? (str + '').replace('', '') : str;
@@ -419,21 +422,20 @@ export const applyPatches = (content, patches, options = {}) => {
             continue;
         }
 
-        // --- LINE-ANCHORED PATCH SUPPORT (^LINE:startLine..endLine$, ^LINE:startLine-endLine$, or ^LINE:startLine:endLine$) ---
-        if (/^\^line:/i.test(rawReplace) && rawReplace.endsWith('$')) { // case-insensitive: ^LINE: / ^line: both valid
-            const body = rawReplace.slice(6, -1).trim();
-            const parts = body.includes('..') ? body.split('..') : body.includes(':') ? body.split(':') : body.split('-');
-            const startLine = parseInt(parts[0]);
-            const endLine = parts[1] !== undefined ? parseInt(parts[1]) : startLine;
+        // --- LINE-ANCHORED PATCH SUPPORT (^startLine..endLine$, ^startLine-endLine$, or ^startLine:endLine$) ---
+        const lineAnchorMatch = LINE_ANCHOR_RE.exec(rawReplace);
+        if (lineAnchorMatch) {
+            const startLine = Number(lineAnchorMatch[1]);
+            const endLine = lineAnchorMatch[2] !== undefined ? Number(lineAnchorMatch[2]) : startLine;
 
-            if (!isNaN(startLine) && !isNaN(endLine)) {
+            if (Number.isInteger(startLine) && Number.isInteger(endLine)) {
                 const fileLines = currentFileContent.split('\n');
 
                 if (startLine < 1 || startLine > fileLines.length || endLine < startLine || endLine > fileLines.length) {
                     patchMatches.push({
                         index: i,
                         success: false,
-                        error: `Block ${i + 1}: Line range ^LINE:${startLine}..${endLine}$ out of bounds (file has ${fileLines.length} lines).`
+                        error: `Block ${i + 1}: Line range ^${startLine}..${endLine}$ out of bounds (file has ${fileLines.length} lines).`
                     });
                     continue;
                 }

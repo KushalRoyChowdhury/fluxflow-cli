@@ -19,7 +19,7 @@ import crypto from 'crypto';
 import { execSync } from 'child_process';
 import { view_file } from '../tools/view_file.js';
 import { emojiSpace } from './terminal.js';
-import { applyPatches, generateHighFidelityDiff, parsePatchPairs, estimateTokenCount, computeStructuredPatchStats } from './text.js';
+import { applyPatches, generateHighFidelityDiff, parsePatchPairs, estimateTokenCount, computeStructuredPatchStats, isLineAnchor } from './text.js';
 import { structuredPatch } from 'diff';
 import { loadSettings } from './settings.js';
 import { subagentProgress } from './subagent_state.js';
@@ -4672,7 +4672,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     const action = normToolName === 'write_file' ? 'Created' : 'Edited';
                                     const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'replaceAll', 'searchContent*', 'replaceContent*', 'newContent*']);
                                     const path = parsedToolArgs.path || null;
-                                    const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
+                                    const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && isLineAnchor(v));
                                     const sep = hasLineAnchor ? '፡' : ':';
                                     label = `${path ? '✔' : '✘'}  ${action}${sep} ${path ? path.replaceAll('\\', '/') : 'No File Changes'}`;
                                 } else if (normToolName === 'write_pdf') {
@@ -5411,7 +5411,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                             // Restore UI feedback
                                             const action = normToolName === 'write_file' ? 'Created' : 'Edited';
                                             const parsedToolArgs = parseArgs(toolCall.args, ['path', 'content', 'replaceAll', 'searchContent*', 'replaceContent*', 'newContent*']);
-                                            const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
+                                            const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && isLineAnchor(v));
                                             const sep = hasLineAnchor ? '፡' : ':';
                                             const feedbackLabel = `${filePath ? '✔' : '✘'} ${action}${sep} ${filePath ? filePath.replaceAll('\\', '/') : 'No File Changes'}`;
                                             // Get terminal physical width
@@ -6472,13 +6472,13 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
 
     const isWin = osDetected === 'Windows';
     const subBashActive = isWin && (mergedSettings?.systemSettings?.preferBash !== false) && isBashAvailable();
-    let subRunSignature = `Run(command=string)`;
+    let subRunSignature = `Run(command)`;
     let subRunDesc = `Runs ${isWin ? (isPsAvailable() ? `powershell` : `windows CMD`) : `bash`} command`;
 
     if (subBashActive) {
         const hasPs = isPwshAvailable() || isPsAvailable();
-        const fallbackParam = hasPs ? `forcePowershell?=bool:false` : `forceCwd?=bool:false`;
-        subRunSignature = `Run(command=string, ${fallbackParam})`;
+        const fallbackParam = hasPs ? `forcePowershell?=bool` : `forceCwd?=bool`;
+        subRunSignature = `Run(command, ${fallbackParam})`;
         subRunDesc = `Runs in git bash. Or force native shell`;
     }
 
@@ -6493,20 +6493,20 @@ Rules:
 - JSON escape literal sequences, backslash: \\\\, newLine: \\\\n
 
 #### Communication
-- AskUser(question=string, optionA?="title::description", ...max4). Mid task Ambiguity Resolution with user
-${isAsync ? `- AskMain(question=string). Communicate with parent agent when clarification/decision is needed for a task` : ''}
+- AskUser(question, optionA?="title::description", ...MAX4). Mid task Ambiguity Resolution with user
+${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 
 #### Web
-- WebSearch(query=string, aiMode?=bool, limit?=int[3..10]). For unknown topic, time sensitive, fact/docs checking
-- WebScrape(url=string)
+- WebSearch(query, aiMode?=bool, limit?=3..10). Unknown, recent, fact/docs
+- WebScrape(url)
 
 #### Workspace
-- ReadFolder(path=string, recurse?=int[1..3])
-- ReadFile(path=string, startLine?=int, endLine?=int)
-- CodeSearch(keyword="regex OR word match", path="file/glob, inclusion !exclusion ;separated"). Need text or large file? CodeSearch > Full Read
-- PatchFile(path=string, replaceAll?=bool, searchContent1="${lineAnchorOnly ? '^LINE:start..end$' : 'string match OR line anchor'}", newContent1=string, ...max15). ${lineAnchorOnly ? 'Edits in same batch are drift proof. ' : 'Small search string. Line Anchor: ^LINE:start..end$ syntax, must for large blocks, escape sequences. replaceAll replaces every search match. '}Same file multiple edits? MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call
-- WriteFile(path=string, content=string). Creates/Overwrites. File Exist? PatchFile > WriteFile
-- ${subRunSignature}. ${subRunDesc}`.trim();
+- ReadFile(path, startLine?, endLine?)
+- ReadFolder(path, recurse?=1..3)
+- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
+- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof. ' : 'Line Anchor: ^int..int$ syntax, must for large blocks & escape sequences. replaceAll replaces every search match. '}MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call for same file edits
+- WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
+- ${subRunSignature}. ${subRunDesc}. Dont delete files without user permission`.trim();
 
     const systemInstructionSubAgent = `<system>
 Role: Subagent helping the main Agent
@@ -6726,7 +6726,7 @@ Current Time: ${time}
             else if (normalizedToolName === 'update_file' || normalizedToolName === 'updatefile' || normalizedToolName === 'patchfile' || normalizedToolName === 'patch_file') {
                 const parsedToolArgs = parseArgs(toolCall.args, ['path', 'replaceAll', 'content', 'searchContent*', 'replaceContent*', 'newContent*']);
                 const path = parsedToolArgs.path || null;
-                const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && typeof v === 'string' && /^\^line:/i.test(v));
+                const hasLineAnchor = Object.entries(parsedToolArgs).some(([k, v]) => k.startsWith('searchContent') && isLineAnchor(v));
                 const sep = hasLineAnchor ? '፡' : ':';
                 label = `${path ? '✔' : '✘'} \x1b[95mEdited\x1b[0m${sep} ${path ? `${path.replaceAll('\\', '/')}` : 'No File Changes'}`;
             }
