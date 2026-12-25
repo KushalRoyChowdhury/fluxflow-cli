@@ -5869,6 +5869,7 @@ export default function App({ args = [] }) {
                                             fullTextStr.startsWith('[ACTION RESULT]: DOCs:') ||
                                             fullTextStr.startsWith('[ACTION RESULT]: Markdown parsed') ||
                                             fullTextStr.startsWith('[ACTION RESULT]: Search results for [') ||
+                                            fullTextStr.startsWith('[ACTION RESULT]: AI Search results for [') ||
                                             fullTextStr.startsWith('[ACTION RESULT]: AI Mode temporarily failed') ||
                                             fullTextStr.startsWith('[ACTION RESULT]: Background subagent started. Task ID:') ||
                                             fullTextStr.startsWith('[ACTION RESULT]: Subagent task') ||

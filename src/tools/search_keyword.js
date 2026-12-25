@@ -305,8 +305,22 @@ export const search_keyword = async (args) => {
             // Exclusions may be prefixed with either '!' (glob negation) or '-' (simple CLI-style); normalize '-' to '!' internally
             // so ALL downstream exclusion logic (negative-only walker, fast-glob array) works for both forms.
             const normalizeExclusion = (p) => (p.startsWith('!') || !p.startsWith('-')) ? p : '!' + p.replace(/^-+/, '');
-            // Accept BOTH ';' and ',' as path-list separators (literal paths never legitimately contain ',').
-            let patterns = pathArg.split(/[;,]/).map(p => p.trim()).filter(Boolean).map(normalizeExclusion).filter(p => p !== '!');
+            // Accept BOTH ';' and ',' as path-list separators, but NEVER split on a ',' that sits inside
+            // brace expansion (e.g. "src/**/*.{js,jsx}"), since splitting there shreds the pattern into
+            // invalid halves ("src/**/*.{js" + "jsx}"). Semicolons always split; commas split at depth 0.
+            const splitPathList = (s) => {
+                    const out = [];
+                    let depth = 0, cur = '';
+                    for (const ch of s) {
+                            if (ch === '{') depth++;
+                            else if (ch === '}') depth = Math.max(0, depth - 1);
+                            if (depth === 0 && (ch === ';' || ch === ',')) { out.push(cur); cur = ''; continue; }
+                            cur += ch;
+                    }
+                    out.push(cur);
+                    return out;
+            };
+            let patterns = splitPathList(pathArg).map(p => p.trim()).filter(Boolean).map(normalizeExclusion).filter(p => p !== '!');
             // Preprocess bare extensions (".js") and plain "*.ext" globs into recursive globs ("**/*.js")
             // so pattern matching hits every nested file instead of failing as a literal (non-existent) path.
             const expandExtGlob = (p) => {
