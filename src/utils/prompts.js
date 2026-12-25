@@ -760,7 +760,7 @@ mode === "ICU" ? "Computer Use Capabilities. Screenshot as ground truth, analyze
 '\n- Running on secondary screen. Opened app not visible in screenshot? Might be opened on primary. Use \'AskUser\' with NO options and tell user to move app window to secondary' : ''}`.trimEnd()}
 
 - OS: ${osDetected}\n- Date: ${dateTimeStr}
-${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoning === 'true' ? "" : ''}- Before actions ALWAYS provide high signal user facing summary of findings, decisions & plans IN detail` : ''}
+${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoning === 'true' ? "" : ''}- Before actions ALWAYS provide high signal user facing summary of findings, decisions & plans IN detail\n` : ''}- **You CANNOT EXECUTE TOOLS. Instead MUST write the action string in chat you WOULD have written. Then wait for system response**
 ${includeGuidance && thinkingLevel.toLowerCase() !== 'max' && rawReasoning !== 'true' ? `\n## REASONING GUIDANCE
 ${((aiProvider === 'Mistral' || (aiProvider === 'Google' && !isGemini))) || forcedReasoning ? `${thinkingConfig.trimEnd()}\n${forcedReasoning || (thinkingLevel !== 'Fast' && (((aiProvider === 'Mistral' && thinkingLevel === 'Low') && !isGemini) || (thinkingLevel !== 'High' && !isGemini))) ? `#### Critical Thinking Policy
 Use <thoughts>...</thoughts> for reasoning before responding any queries` : ''}\n` : `${thinkingConfig.trimEnd()}`}\n` : ''}

@@ -778,7 +778,7 @@ export default function SettingsMenu({
                 return newSysSettings;
             });
         } else if (item.value === 'contextLength') {
-            const options = ['16k', '32k', '64k', '128k', '256k', '512k', '1M'];
+            const options = ['16k', '32k', '64k', '128k', '196k', '256k', '512k', '1M'];
             const currentIndex = options.indexOf(systemSettings.contextLength || '256k');
             const nextIndex = (currentIndex + 1) % options.length;
             setSystemSettings(s => {

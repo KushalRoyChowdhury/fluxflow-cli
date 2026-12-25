@@ -2348,6 +2348,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
             '32k': 32000,
             '64k': 64000,
             '128k': 128000,
+            '196k': 196000,
             '256k': 256000,
             '512k': 512000,
             '1M': 1000000
@@ -6486,7 +6487,6 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
     const lineAnchorOnly = process.env.LINE_ANCHOR_ONLY === 'true' || false;
 
     const providedToolsSection = `## ACTIONS (path = relative; separator: '/')
-**You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response**
 In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
 - You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
@@ -6511,6 +6511,7 @@ ${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 
     const systemInstructionSubAgent = `<system>
 Role: Subagent helping the main Agent
+**You CANNOT EXECUTE TOOLS. Instead MUST write the action string in chat you WOULD have written. Then wait for system response**
 CWD: ${process.cwd()}
 
 ${providedToolsSection.trimEnd()}

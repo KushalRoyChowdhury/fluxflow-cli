@@ -154,7 +154,6 @@ Prefer subagents whenever helpful. Invoke: async, parallel tasks. InvokeSync: bl
 
     return `
 ## ACTIONS
-**You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response**
 In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
 - Max ${maxToolLimit} actions/turn
