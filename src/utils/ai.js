@@ -6486,6 +6486,7 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
     const lineAnchorOnly = process.env.LINE_ANCHOR_ONLY === 'true' || false;
 
     const providedToolsSection = `## ACTIONS (path = relative; separator: '/')
+**You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response**
 In chat Action String \`[action:ActionName(arg1="value1")]\`
 Rules:
 - You do NOT have & CANNOT execute tools. Instead write the action string in chat you WOULD have written. Then wait for system response
@@ -6504,7 +6505,7 @@ ${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 - ReadFile(path, startLine?, endLine?)
 - ReadFolder(path, recurse?=1..3)
 - CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
-- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof. ' : 'Line Anchor: ^int..int$ syntax, must for large blocks & escape sequences. replaceAll replaces every search match. '}MUST batch upto 15 searchContent/newContent pairs in ONE PatchFile call for same file edits
+- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks & escape sequences. replaceAll replaces every search match'}
 - WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Dont delete files without user permission`.trim();
 
