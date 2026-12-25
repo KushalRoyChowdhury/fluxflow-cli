@@ -52,7 +52,7 @@ export default function AppCommands() {
                         <li><code>--map (alias -m) &lt;target&gt;</code> — remap a thinking level to a specific value, e.g. <code>/thinking Custom -m high</code>.</li>
                     </ul>
                 </li>
-                <li><strong><code>/wildcard-tooling</code></strong> — Toggle compatibility mode for models without native tooling support.</li>
+                <li><strong><code>/wildcard-tooling</code></strong> — Toggle compatibility mode for models without native tooling support or Chinese models as they are often over-trained for proprietary XML based tooling which don't generalize to fluxflow DSL well.</li>
                 <li>
                     <strong><code>/display [index]</code></strong> — Used for Computer Use mode to set which display screen the agent can see and operate on.
                 </li>
