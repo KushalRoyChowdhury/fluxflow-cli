@@ -9288,7 +9288,7 @@ export default function App({ args = [] }) {
                                                         {isActive ? "❯ " : "  "}
                                                     </Text>
                                                 </Box>
-                                                <Box width={26} flexShrink={0}>
+                                                <Box width={isFileSug ? undefined : 26} flexGrow={isFileSug ? 1 : 0} flexShrink={isFileSug ? 1 : 0} overflow="hidden">
                                                     <Text
                                                         color={isDivider ? colors.textDim : (isGemmaDisabled ? colors.textMuted : (isActive ? (colors.inputText || colors.text) : colors.text))}
                                                         bold={isActive}
@@ -9296,7 +9296,7 @@ export default function App({ args = [] }) {
                                                         {label}
                                                     </Text>
                                                 </Box>
-                                                <Box flexGrow={1} overflow="hidden">
+                                                <Box flexGrow={isFileSug ? 0 : 1} flexShrink={isFileSug ? 1 : 0} marginLeft={isFileSug ? 2 : 0} justifyContent={isFileSug ? "flex-end" : undefined} overflow="hidden">
                                                     <Text color={isActive ? colors.text : colors.textMuted} italic={!isActive}>
                                                         {s.desc}
                                                     </Text>
