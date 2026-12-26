@@ -300,65 +300,10 @@ export const applyPatches = (content, patches, options = {}) => {
         return cols;
     };
 
-    // Detect the indentation style at the patch site (tab vs space, step width).
-    // The style is taken from the anchor line and the matched lines only — a
-    // tab-indented section elsewhere in the file must not force tabs onto a
-    // space-indented (or YAML/template) region.
-    const detectIndentStyle = (fileContent, originalMatch, anchorWs) => {
-            const sampleLines = splitLinesOf(originalMatch).filter(l => l.trim() !== '');
-            const localWs = [anchorWs, ...sampleLines.map(l => leadingWsOf(l))].filter(ws => ws !== '');
-            const hasTab = (s) => s.includes('\t');
-            if (localWs.some(hasTab)) {
-                    return { tab: true, unit: '\t', cols: 8 };
-            }
-
-            const stepFrom = (widths) => {
-                    const unique = [...new Set(widths.filter(w => w > 0))].sort((a, b) => a - b);
-                    if (unique.length === 0) return 0;
-                    let step = 0;
-                    for (let i = 1; i < unique.length; i++) {
-                            const d = unique[i] - unique[i - 1];
-                            if (d > 0 && (step === 0 || d < step)) step = d;
-                    }
-                    return step || unique[0];
-            };
-
-            let unitCols = stepFrom(localWs.map(indentColsOf));
-            if (unitCols === 0 || unitCols > 8) {
-                    // No usable local indent info (anchor + matched lines are all at
-                    // column 0). Infer from the file: a tab-dominated file keeps tabs,
-                    // otherwise use its most frequent positive space width.
-                    let tabLines = 0;
-                    const widthCounts = new Map();
-                    for (const line of fileContent ? splitLinesOf(fileContent) : []) {
-                            if (line.trim() === '') continue;
-                            const ws = leadingWsOf(line);
-                            if (ws === '') continue;
-                            if (hasTab(ws)) { tabLines++; continue; }
-                            if (ws.length <= 8) widthCounts.set(ws.length, (widthCounts.get(ws.length) || 0) + 1);
-                    }
-                    let spaceLines = 0;
-                    for (const count of widthCounts.values()) spaceLines += count;
-                    if (tabLines > 0 && tabLines >= spaceLines) {
-                            return { tab: true, unit: '\t', cols: 8 };
-                    }
-                    let bestWidth = 0;
-                    for (const [w, count] of widthCounts) {
-                            if (bestWidth === 0 || count > widthCounts.get(bestWidth) || (count === widthCounts.get(bestWidth) && w < bestWidth)) {
-                                    bestWidth = w;
-                            }
-                    }
-                    unitCols = bestWidth;
-            }
-            if (unitCols === 0 || unitCols > 8) unitCols = 4;
-            return { tab: false, unit: ' '.repeat(unitCols), cols: unitCols };
-    };
-
-    // Uniform translation: every line keeps its relative depth and the block is
-    // re-anchored onto the file line's indentation. Relative indentation is
-    // semantic in Python/YAML block scalars, so it is never guessed or rescaled
-    // unless the model's step divides the remaining width exactly.
-    const adjustIndentation = (newText, originalMatch, leadingContext = '', fileContent = '') => {
+    // Uniform translation: anchor the first non-empty line to the file line's
+    // indentation and preserve the model's relative indentation for all
+    // subsequent lines.
+    const adjustIndentation = (newText, originalMatch, leadingContext = '') => {
         if (!newText || typeof originalMatch !== 'string') return newText;
 
         const newLines = splitLinesOf(newText);
@@ -374,34 +319,32 @@ export const applyPatches = (content, patches, options = {}) => {
         const origLine0Indent = leadingWsOf(origLines[0]);
         const anchorWs = containerIndent + (ctxHasCode ? '' : origLine0Indent);
 
-        const style = detectIndentStyle(fileContent, originalMatch, anchorWs);
+        const modelBaseWs = leadingWsOf(modelFirst);
+        const chopCols = indentColsOf(modelBaseWs);
 
-        // Chop the model's own base indent (its first non-empty line).
-        const chopCols = indentColsOf(leadingWsOf(modelFirst));
-
-        // Model indent step = smallest positive step between its own lines.
-        const modelWidths = newLines.filter(l => l.trim() !== '').map(l => indentColsOf(leadingWsOf(l)));
-        let modelUnitCols = 0;
-        for (let i = 1; i < modelWidths.length; i++) {
-            const d = modelWidths[i] - modelWidths[i - 1];
-            if (d > 0 && (modelUnitCols === 0 || d < modelUnitCols)) modelUnitCols = d;
-        }
-
-        const emitRest = (cols) => {
-            if (cols <= 0) return '';
-            if (modelUnitCols > 0 && cols % modelUnitCols === 0) {
-                const levels = cols / modelUnitCols;
-                return style.tab ? '\t'.repeat(levels) : style.unit.repeat(levels);
+        const dedentWs = (ws, colsToDrop) => {
+            let remaining = colsToDrop;
+            let end = ws.length;
+            while (end > 0 && remaining > 0) {
+                remaining -= ws[end - 1] === '\t' ? 8 : 1;
+                end -= 1;
             }
-            return ' '.repeat(cols);
+            return ws.slice(0, end);
         };
 
         return newLines.map((line, i) => {
             if (line.trim() === '') return '';
             const ws = leadingWsOf(line);
-            const restCols = Math.max(0, indentColsOf(ws) - chopCols);
-            const indent = i === 0 ? origLine0Indent : anchorWs;
-            return indent + emitRest(restCols) + line.slice(ws.length);
+            const deltaCols = indentColsOf(ws) - chopCols;
+            if (i === 0) {
+                const relWs = deltaCols > 0 ? (ws.startsWith(modelBaseWs) ? ws.slice(modelBaseWs.length) : ' '.repeat(deltaCols)) : '';
+                return origLine0Indent + relWs + line.slice(ws.length);
+            }
+            if (deltaCols < 0) {
+                return dedentWs(anchorWs, -deltaCols) + line.slice(ws.length);
+            }
+            const relWs = ws.startsWith(modelBaseWs) ? ws.slice(modelBaseWs.length) : ' '.repeat(deltaCols);
+            return anchorWs + relWs + line.slice(ws.length);
         }).join('\n');
     };
 
@@ -554,7 +497,7 @@ export const applyPatches = (content, patches, options = {}) => {
         const lineStart = finalContent.lastIndexOf('\n', finalStartPos) + 1;
         const leadingContext = finalContent.substring(lineStart, finalStartPos);
 
-        const finalReplacement = adjustIndentation(match.content_to_add, match.firstMatchContent, leadingContext, currentFileContent);
+        const finalReplacement = adjustIndentation(match.content_to_add, match.firstMatchContent, leadingContext);
 
         const allLines = finalContent.split('\n');
         const contextBefore = [];
