@@ -6516,7 +6516,7 @@ ${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 - ReadFile(path, startLine?, endLine?)
 - ReadFolder(path, recurse?=1..3)
 - CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
-- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks & escape sequences. replaceAll replaces every search match'}
+- PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks, indentation & escape sequences. replaceAll replaces every search match'}
 - WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}. Dont delete files without user permission`.trim();
 
