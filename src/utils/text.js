@@ -409,26 +409,55 @@ export const applyPatches = (content, patches, options = {}) => {
             continue;
         }
 
-        const exactPattern = content_to_replace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let matchRegex = null;
-
-        let fuzzyMatch = false;
-        if (content_to_replace !== '' && currentFileContent.includes(content_to_replace)) {
-            matchRegex = new RegExp(exactPattern, 'g');
-        } else {
-            fuzzyMatch = true;
-            const fuzzyLines = content_to_replace.split('\n').map(line => line.trim()).filter(line => line.length > 0)
-                .map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
-
-            if (fuzzyLines.length > 0) {
-                const fuzzyPattern = fuzzyLines.join('\\s+');
-                try { matchRegex = new RegExp(fuzzyPattern, 'g'); } catch (e) { matchRegex = new RegExp(exactPattern, 'g'); }
-            } else {
+        const findMatches = (searchStr) => {
+            const exactPattern = searchStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            let matchRegex = null;
+            let isFuzzy = false;
+            if (searchStr !== '' && currentFileContent.includes(searchStr)) {
                 matchRegex = new RegExp(exactPattern, 'g');
+            } else {
+                isFuzzy = true;
+                const fuzzyLines = searchStr.split('\n').map(line => line.trim()).filter(line => line.length > 0)
+                    .map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+
+                if (fuzzyLines.length > 0) {
+                    const fuzzyPattern = fuzzyLines.join('\\s+');
+                    try { matchRegex = new RegExp(fuzzyPattern, 'g'); } catch (e) { matchRegex = new RegExp(exactPattern, 'g'); }
+                } else {
+                    matchRegex = new RegExp(exactPattern, 'g');
+                }
+            }
+            return { matches: [...currentFileContent.matchAll(matchRegex)], fuzzyMatch: isFuzzy };
+        };
+
+        let effectiveContentToAdd = content_to_add;
+        let { matches, fuzzyMatch } = findMatches(content_to_replace);
+
+        // DeepSeek quirk fallback: if search string is wrapped in """...""" or
+        // ""..."" and didn't match as-is, retry with outer quotes stripped; only
+        // if that matches, strip matching outer quotes from the replacement too.
+        if (matches.length === 0) {
+            const stripOuterQuotes = (text, requireNonEmpty = false) => {
+                const trimmed = text.trim();
+                for (const q of ['"""', '""']) {
+                    if (trimmed.startsWith(q) && trimmed.endsWith(q) && trimmed.length >= q.length * 2) {
+                        const inner = trimmed.slice(q.length, -q.length);
+                        if (!requireNonEmpty || inner.trim().length > 0) return inner;
+                    }
+                }
+                return null;
+            };
+            const unquotedSearch = stripOuterQuotes(content_to_replace, true);
+            if (unquotedSearch !== null) {
+                const retry = findMatches(unquotedSearch);
+                if (retry.matches.length > 0) {
+                    matches = retry.matches;
+                    fuzzyMatch = retry.fuzzyMatch;
+                    const unquotedAdd = stripOuterQuotes(content_to_add, false);
+                    if (unquotedAdd !== null) effectiveContentToAdd = unquotedAdd;
+                }
             }
         }
-
-        let matches = [...currentFileContent.matchAll(matchRegex)];
 
         if (matches.length === 0) {
             patchMatches.push({ index: i, success: false, error: `Block ${i + 1}: Could not find match.` });
@@ -461,7 +490,7 @@ export const applyPatches = (content, patches, options = {}) => {
                 success: true,
                 startPos,
                 firstMatchContent,
-                content_to_add
+                content_to_add: effectiveContentToAdd
             });
         }
     }
@@ -550,10 +579,10 @@ export const applyPatches = (content, patches, options = {}) => {
 
     const noMatchFailures = results.filter(r => !r.success && r.error && r.error.includes("Could not find match"));
     if (noMatchFailures.length === 1) {
-        noMatchFailures[0].error += " (Use Line Anchor or Run tool safely if search string fails)";
+        noMatchFailures[0].error += " (Use Line Anchor or Run tool if search string fails)";
     } else if (noMatchFailures.length > 1) {
         const lastNoMatch = noMatchFailures[noMatchFailures.length - 1];
-        lastNoMatch.error += "\n  (Tip: Use Line Anchor or Run tool safely if search string fails)";
+        lastNoMatch.error += "\n  (Tip: Use Line Anchor or Run tool if search string fails)";
     }
 
     return { content: finalContent, results };
