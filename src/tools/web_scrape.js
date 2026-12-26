@@ -10,6 +10,67 @@ import { getPuppeteerConfig, getNoBrowserNote, getInstallCommand } from '../util
 import { gfm } from 'turndown-plugin-gfm';
 
 /**
+ * Converts Turndown's default 4-space list indentation and `*   ` markers
+ * to 2-space indentation (`* ` + 2-space indent) outside fenced code blocks.
+ */
+function normalizeListIndentation(md) {
+    let inCodeFence = false;
+    return md.split('\n').map(line => {
+        const trimmed = line.trimStart();
+        if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+            inCodeFence = !inCodeFence;
+            return line;
+        }
+        if (inCodeFence) return line;
+        return line
+            .replace(/^( {4})+/, m => '  '.repeat(m.length / 4))
+            .replace(/^( *)\*   /, '$1* ');
+    }).join('\n');
+}
+
+/**
+ * Removes markdown headings (e.g. collapsed footer/FAQ accordions) that have
+ * no body content or deeper subheadings before the next same-or-higher-level heading.
+ */
+function removeEmptyHeadings(md) {
+    let lines = md.split('\n');
+    let removed;
+    do {
+        removed = false;
+        let inCodeFence = false;
+        const inFence = new Array(lines.length).fill(false);
+        for (let i = 0; i < lines.length; i++) {
+            const trimmed = lines[i].trimStart();
+            if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+                inCodeFence = !inCodeFence;
+                inFence[i] = true;
+            } else {
+                inFence[i] = inCodeFence;
+            }
+        }
+
+        const nextLines = [];
+        for (let i = 0; i < lines.length; i++) {
+            const match = !inFence[i] && lines[i].match(/^(#{1,6})\s+\S/);
+            if (match) {
+                const level = match[1].length;
+                let j = i + 1;
+                while (j < lines.length && lines[j].trim() === '') j++;
+                const nextMatch = j < lines.length && !inFence[j] && lines[j].match(/^(#{1,6})\s+\S/);
+                if (j >= lines.length || (nextMatch && nextMatch[1].length <= level)) {
+                    removed = true;
+                    continue;
+                }
+            }
+            nextLines.push(lines[i]);
+        }
+        lines = nextLines;
+    } while (removed);
+
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
  * Advanced Web Scraping Tool (Puppeteer Powered)
  * Uses a full Chromium instance to handle JS-heavy pages and single-page apps.
  */
@@ -53,8 +114,7 @@ export const web_scrape = async (args) => {
 
             page = await browser.newPage();
 
-            // 2. Set Realistic Identity
-            await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Safari/537.36');
+            // 2. Set Viewport (let Chromium report its native User-Agent & Client Hints)
             await page.setViewport({ width: 1920, height: 1440 });
 
             // 3. Jitter Delay
@@ -69,9 +129,113 @@ export const web_scrape = async (args) => {
 
             // 6. Deep Semantic Extraction: High-signal HTML
             let htmlContent = await page.evaluate(() => {
-                // 1. Remove absolute junk (Keeping navigation, headers, footers, buttons for CTAs, but removing images as they are token-heavy)
+                // 0. Remove hidden and aria-hidden elements while styles are still intact
+                //    (preserve collapsed accordion/tab panels like FAQs that are hidden until expanded)
+                const isExpandablePanel = (el) => {
+                    if (el.matches('[role="region"][aria-labelledby], [role="tabpanel"]')) return true;
+                    if (el.id) {
+                        try {
+                            if (document.querySelector(`[aria-expanded="false"][aria-controls="${CSS.escape(el.id)}"]`)) {
+                                return true;
+                            }
+                        } catch { /* ignore invalid selector */ }
+                    }
+                    return false;
+                };
+
+                document.body.querySelectorAll('*').forEach(el => {
+                    if (!el.isConnected) return;
+                    if (el.getAttribute('aria-hidden') === 'true') {
+                        el.remove();
+                        return;
+                    }
+                    if (isExpandablePanel(el)) return;
+                    if (el.hasAttribute('hidden')) {
+                        el.remove();
+                        return;
+                    }
+                    const style = window.getComputedStyle(el);
+                    if (style.display === 'none') {
+                        el.remove();
+                    } else if (style.visibility === 'hidden') {
+                        const hasVisibleChild = Array.from(el.querySelectorAll('*')).some(
+                            child => window.getComputedStyle(child).visibility === 'visible'
+                        );
+                        if (!hasVisibleChild) el.remove();
+                    }
+                });
+
+                // 1. Remove cookie consent banners / CMP dialogs (before stripping styles/attributes)
+                const cmpSelectors = [
+                    '#onetrust-banner-sdk', '#onetrust-consent-sdk', '.onetrust-pc-dark-filter',
+                    '#CybotCookiebotDialog', '#CybotCookiebotDialogBodyUnderlay',
+                    '#cookie-law-info-bar', '.cli-modal-backdrop',
+                    '#truste-consent-track', '#consent_blackbar',
+                    '.qc-cmp2-container', '#didomi-host', '#didomi-popup',
+                    '.osano-cm-window', '.klaro .cookie-modal', '.klaro .cookie-notice',
+                    '.cky-consent-container', '.cky-modal', '#cmplz-cookiebanner-container',
+                    '[data-testid*="cookie" i]', '[aria-label*="cookie" i][role="dialog"]',
+                    '[aria-label*="consent" i][role="dialog"]'
+                ];
+                document.querySelectorAll(cmpSelectors.join(', ')).forEach(el => el.remove());
+
+                const cookieTextRe = /(cookie\s*(settings|preferences|policy|notice|consent|banner)|we use cookies|accept all cookies|reject all|manage (your )?cookies)/i;
+                const cookieActionRe = /\b(accept|reject|decline|customize|manage|agree|allow|save preferences)\b/i;
+                document.body.querySelectorAll('div, section, aside, form, footer, [role="dialog"], [role="alertdialog"]').forEach(el => {
+                    if (!el.isConnected) return;
+                    if (el.querySelector('main, article, h1, table')) return;
+                    const text = (el.innerText || '').trim();
+                    if (!text || text.length > 1500) return;
+                    if (!cookieTextRe.test(text)) return;
+
+                    const pos = window.getComputedStyle(el).position;
+                    const attrHint = `${el.id} ${typeof el.className === 'string' ? el.className : ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('data-testid') || ''}`;
+                    const isOverlayOrDialog = pos === 'fixed' || pos === 'sticky' || el.getAttribute('role') === 'dialog' || el.getAttribute('role') === 'alertdialog' || el.getAttribute('aria-modal') === 'true' || /cookie|consent|gdpr|ccpa/i.test(attrHint);
+                    const hasActionControl = Array.from(el.querySelectorAll('button, a, [role="button"]')).some(btn => cookieActionRe.test(btn.innerText || ''));
+
+                    if (isOverlayOrDialog || hasActionControl) {
+                        el.remove();
+                    }
+                });
+
+                // 2. Inject separators between CSS block/flex/inline-block siblings before <style> is removed and <div>/<span> are unwrapped
+                const blockDisplays = new Set(['block', 'flex', 'grid', 'list-item', 'table', 'table-row']);
+                const inlineBlockDisplays = new Set(['inline-block', 'inline-flex', 'inline-grid']);
+                Array.from(document.body.querySelectorAll('div, span, a, button')).forEach(el => {
+                    if (!el.isConnected || !el.parentNode || el.closest('pre, code')) return;
+                    const text = (el.innerText || '').trim();
+                    if (!text || /[“"‘'(\[]$/.test(text)) return;
+                    const next = el.nextSibling;
+                    if (!next) return;
+                    const hasMeaningfulNext = Boolean(
+                        el.nextElementSibling ||
+                        (next.nodeType === Node.TEXT_NODE && next.textContent.trim())
+                    );
+                    if (!hasMeaningfulNext) return;
+                    if (next.nodeType === Node.TEXT_NODE && /^\s/.test(next.textContent)) return;
+                    const nextText = (next.textContent || '').trimStart();
+                    if (/^[”"’').,;:!?\]%]/.test(nextText)) return;
+
+                    const display = window.getComputedStyle(el).display;
+                    if (blockDisplays.has(display)) {
+                        const sep = el.closest('td, th') ? ' ' : (el.tagName === 'DIV' || el.tagName === 'SPAN' ? '\n\n' : '');
+                        if (sep) el.after(document.createTextNode(sep));
+                    } else if (inlineBlockDisplays.has(display)) {
+                        el.after(document.createTextNode(' '));
+                    }
+                });
+
+                // 3. Remove absolute junk (Keeping navigation, headers, footers, buttons for CTAs, but removing images as they are token-heavy)
                 const junk = document.querySelectorAll('script, style, noscript, svg, canvas, iframe, ad, .ads, link, meta, img');
                 junk.forEach(el => el.remove());
+
+                // Remove accessibility skip links and unlinked nav/header dropdown trigger buttons
+                document.body.querySelectorAll('a[href^="#"]').forEach(a => {
+                    if (/^skip\s+to\s+/i.test((a.innerText || '').trim())) a.remove();
+                });
+                document.body.querySelectorAll('nav button, header button').forEach(btn => {
+                    if (!btn.querySelector('a')) btn.remove();
+                });
 
                 // 2. Strip comments
                 const iterator = document.createNodeIterator(document.body, NodeFilter.SHOW_COMMENT);
@@ -107,10 +271,11 @@ export const web_scrape = async (args) => {
                     br.replaceWith(document.createTextNode('\n\n'));
                 });
 
-                // 4. Prune empty elements
+                // 4. Prune empty elements (preserve structural table cells so column alignment stays intact)
                 const pruneEmpty = () => {
                     let found = false;
-                    document.querySelectorAll('*').forEach(el => {
+                    document.body.querySelectorAll('*').forEach(el => {
+                        if (el.tagName === 'TD' || el.tagName === 'TH') return;
                         if (el.childNodes.length === 0 && !el.innerText.trim()) {
                             el.remove();
                             found = true;
@@ -129,7 +294,6 @@ export const web_scrape = async (args) => {
             const cleanedHtml = htmlContent
                 .replace(/<br\s*\/?>/gi, '\n\n')
                 .replace(/[ \t]+/g, ' ')      // Collapse horizontal whitespace
-                .replace(/>[ \t]+</g, '><')   // Remove space between tags
                 .replace(/\n\s+/g, '\n')      // Clean whitespace after newlines
                 .replace(/\n{3,}/g, '\n\n')   // Limit consecutive newlines to double newline
                 .trim();
@@ -139,19 +303,22 @@ export const web_scrape = async (args) => {
                 codeBlockStyle: 'fenced'
             });
             turndownService.use(gfm);
-            const rawMarkdown = turndownService.turndown(cleanedHtml)
-                .replace(/\.\s*\n/g, '\n')
-                .replace(/ +/g, ' ')
-                .replace(/\t/g, '  ')
-                .replace(/\n\s+/g, '\n')
-                .replace(/\n{3,}/g, '\n\n');
-            const markdown = rawMarkdown.substring(0, 50000);
+            const rawMarkdown = removeEmptyHeadings(
+                normalizeListIndentation(
+                    turndownService.turndown(cleanedHtml)
+                        .replace(/\.[ \t]*(\n+)/g, '$1')
+                        .replace(/\t/g, '  ')
+                        .replace(/[ \t]+\n/g, '\n')
+                        .replace(/\n{3,}/g, '\n\n')
+                )
+            );
+            const markdown = rawMarkdown.substring(0, 60000);
 
             await closePage(page);
             if (browser) releaseBrowser();
             browser = null;
             // fs.writeFileSync(`scraped.md`, `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 50000 ? '\n\n[TRUNCATED AT 50K CHARS]' : ''}`);
-            return `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 50000 ? '\n\n...Truncated at 50K chars' : ''}`;
+            return `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 60000 ? '\n\n...Truncated at 60K chars' : ''}`;
 
         } catch (err) {
             lastError = err;
