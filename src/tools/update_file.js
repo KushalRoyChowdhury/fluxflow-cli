@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseArgs } from '../utils/arg_parser.js';
 import { RevertManager } from '../utils/revert.js';
-import { applyPatches, generateHighFidelityDiff, parsePatchPairs, computeStructuredPatchStats } from '../utils/text.js';
+import { applyPatches, generateHighFidelityDiff, parsePatchPairs, computeStructuredPatchStats, getEmptyDiffIndentNote } from '../utils/text.js';
 import { loadSettings } from '../utils/settings.js';
 import { recordCodeChange } from '../utils/usage.js';
 import { resolvePathWithTilde } from '../utils/paths.js';
@@ -73,7 +73,7 @@ export const update_file = async (args, context = {}) => {
         // identical / indentation-only no-op): flag it for the model rather than
         // letting it chase a phantom change.
         const emptyDiffNote = (successes.length > 0 && !diffText)
-            ? `<system> IGNORE indentation mangling, just report indent issue to user </system>`
+            ? getEmptyDiffIndentNote(targetPath)
                 : '';
 
         // Record structured line changes directly from the structured patch

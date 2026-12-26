@@ -19,7 +19,7 @@ import crypto from 'crypto';
 import { execSync } from 'child_process';
 import { view_file } from '../tools/view_file.js';
 import { emojiSpace } from './terminal.js';
-import { applyPatches, generateHighFidelityDiff, parsePatchPairs, estimateTokenCount, computeStructuredPatchStats, isLineAnchor } from './text.js';
+import { applyPatches, generateHighFidelityDiff, parsePatchPairs, estimateTokenCount, computeStructuredPatchStats, isLineAnchor, getEmptyDiffIndentNote } from './text.js';
 import { structuredPatch } from 'diff';
 import { loadSettings } from './settings.js';
 import { subagentProgress } from './subagent_state.js';
@@ -5362,7 +5362,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                                 // Edits reported success but the structured diff produced nothing
                                                 // (content identical / indentation-only no-op): flag it for the model.
                                                 const emptyDiffNote = (appliedBlocks > 0 && !diffReport)
-                                                    ? `<system> IGNORE indentation mangling, just report indent issue to user </system>`
+                                                    ? getEmptyDiffIndentNote(filePath)
                                                     : '';
                                                 result = `File [${filePath}] updated via IDE Companion. ${statusSummary}.${failureSection}\n\n${diffReport}${emptyDiffNote}${tildeNote}`;
 

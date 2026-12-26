@@ -1489,3 +1489,24 @@ export const clearBlocksCache = () => {
     blocksCache.clear();
     streamingBlocksCache.clear();
 };
+
+const INDENT_SYNTAX_EXTS = new Set([
+    '.py', '.pyw', '.pyi',
+    '.yaml', '.yml',
+    '.pug', '.jade', '.haml', '.slim',
+    '.sass', '.styl', '.coffee', '.nim', '.hs'
+]);
+
+/**
+ * Returns a system note when an edit produced an empty diff (indentation-only
+ * or no-op change), tailored to whether indentation is syntactically significant
+ * for the target file extension.
+ */
+export const getEmptyDiffIndentNote = (filePath) => {
+    const base = String(filePath || '').split(/[\\/]/).pop().toLowerCase();
+    const dot = base.lastIndexOf('.');
+    const ext = dot > 0 ? base.slice(dot) : '';
+    return INDENT_SYNTAX_EXTS.has(ext)
+        ? '<system> Indentation might not be accurate. Try once, if issue persists report to user what needs to be fixed & move on </system>'
+        : '<system> Indentation might not be accurate. Ignore cosmetic indentation mismatches & move on </system>';
+};
