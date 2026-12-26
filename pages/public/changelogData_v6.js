@@ -1,4 +1,16 @@
 export const changelogData_v = {
+    "6.11.0": {
+        "note": "DECEMBER 25",
+        "added": [],
+        "changed": [
+            "Improved file patching indentation anchoring algorithm to be more accurate to file indentation.",
+            "Improved file patching speed and search accuracy.",
+            "Improved Web scraping tool to retain more semantic information & token accuracy."
+        ],
+        "fixes": [
+            "Fixed some UI alignment."
+        ]
+    },
     "6.10.0": {
         "note": "DECEMBER 25",
         "added": [],
