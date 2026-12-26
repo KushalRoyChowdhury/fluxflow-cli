@@ -2862,6 +2862,12 @@ export default function App({ args = [] }) {
                 }
             }
 
+            if (isInitializing) {
+                // Eagerly load the browser pool so persistent mode can arm its 3s auto-start.
+                // Otherwise the module is only reached lazily via tools.js on first web_search/web_scrape/write_pdf.
+                import('./utils/browser_pool.js').catch(() => { /* pool init is best-effort */ });
+            }
+
             setIsInitializing(false);
         }
         init();
@@ -8984,7 +8990,7 @@ export default function App({ args = [] }) {
                             <Text color={colors.primary}>
                                 <Spinner type="dots" />
                             </Text>
-                            <Text color={colors.primary} bold> {installingDepsStatus || 'Starting Flux Flow...'}</Text>
+                            <Text color={colors.primary} bold> {installingDepsStatus || 'Starting FluxFlow...'}</Text>
                         </Box>
                         {installingDepsStatus && (
                             <Box marginTop={1}>
