@@ -1,18 +1,27 @@
 export const changelogData_v = {
+    "6.12.0": {
+        "note": "DECEMBER 27",
+        "added": [],
+        "changed": [
+            "Improved Web scraping tool to retain more semantic information & token accuracy."
+        ],
+        "fixes": [
+            "Anti-bot patches for web scrape tool."
+        ]
+    },
     "6.11.0": {
-        "note": "DECEMBER 25",
+        "note": "DECEMBER 27",
         "added": [],
         "changed": [
             "Improved file patching indentation anchoring algorithm to be more accurate to file indentation.",
-            "Improved file patching speed and search accuracy.",
-            "Improved Web scraping tool to retain more semantic information & token accuracy."
+            "Improved file patching speed and search accuracy."
         ],
         "fixes": [
             "Fixed some UI alignment."
         ]
     },
     "6.10.0": {
-        "note": "DECEMBER 25",
+        "note": "DECEMBER 26",
         "added": [],
         "changed": [
             "Improved System Prompt efficiency (~350 tokens with tools)."

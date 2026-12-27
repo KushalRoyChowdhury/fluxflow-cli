@@ -168,4 +168,9 @@ Flux Flow runs entirely locally on your machine.
 
 ---
 
-*Created as a demonstration of highly capable AI tooling.*
+## 🏁 License
+
+MIT © 2026 Flux Flow
+
+---
+*Forged with ⚡ and 🧬. Welcome to the FluxFlow.*
