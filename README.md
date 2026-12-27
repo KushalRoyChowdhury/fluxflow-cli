@@ -28,10 +28,7 @@ Whether you need a conversational partner or an autonomous developer that can wr
   - **NVIDIA**
   - **Ollama**
   - **Mistral**
-  - **CrofAI** (*Removed from v4.16+*)
-  - **InferX** (*Removed from v6.3+*)
   - **SenseNovaAI**
-  - **Poolside** (*Removed from v5.2+*)
   - **Token Harbor**
   - **APInex**
   - **CoArena AI**
@@ -42,8 +39,7 @@ Whether you need a conversational partner or an autonomous developer that can wr
   - **Experimental Labs** (*Experimental*)
   - **AIHubMix** (*Experimental*)
   - **OpenRouter** (*Experimental*)
-
-> *Removals are due to Platform/Company shutdown. Search online for details.*
+  - ***Custom OpenAI Chat Completions***
 
 ---
 
