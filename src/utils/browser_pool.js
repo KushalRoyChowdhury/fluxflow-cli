@@ -1,5 +1,6 @@
 import puppeteer from 'puppeteer';
 import { getPuppeteerConfig } from './puppeteer_helper.js';
+import { CHROME_DIR } from './paths.js'
 
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes
 
@@ -13,14 +14,25 @@ let browserInstance = null;
 let launchPromise = null;
 let idleTimer = null;
 let activeUsers = 0;
+let currentHeadless = true;
 
-async function launch() {
+async function launch(headless = currentHeadless) {
     const cfg = getPuppeteerConfig();
     const browser = await puppeteer.launch({
         ...(cfg.browser ? { browser: cfg.browser } : {}),
-        headless: true,
+        headless,
         executablePath: cfg.executablePath || undefined,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
+        userDataDir: `${CHROME_DIR}`,
+        ignoreDefaultArgs: ['--enable-automation'], // Stops the default snitch flag
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-blink-features=AutomationControlled', // Hides navigator.webdriver
+            '--window-size=1366,768',
+            '--hide-crash-restore-bubble',
+            '--disable-session-crashed-bubble'
+        ]
     });
 
     // Self-heal: if the cached browser dies, drop it so the next call relaunches
@@ -130,6 +142,53 @@ export async function withBrowserPage(fn) {
 
 export async function shutdownBrowser() {
     teardown();
+}
+
+export async function relaunchBrowser(headless) {
+    clearIdleTimer();
+    const oldBrowser = browserInstance;
+    browserInstance = null;
+    launchPromise = null;
+    currentHeadless = headless;
+
+    if (oldBrowser) {
+        const forceKill = () => {
+            try {
+                const proc = oldBrowser.process();
+                if (proc && !proc.killed) proc.kill('SIGKILL');
+            } catch { /* already gone */ }
+        };
+        try {
+            await Promise.race([
+                oldBrowser.close(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('CLOSE_TIMEOUT')), 3000))
+            ]);
+        } catch {
+            forceKill();
+        }
+    }
+
+    launchPromise = launch(headless)
+        .then((b) => {
+            browserInstance = b;
+            launchPromise = null;
+            return b;
+        })
+        .catch((err) => {
+            browserInstance = null;
+            launchPromise = null;
+            throw err;
+        });
+
+    return launchPromise;
+}
+
+export function relaunchHeadful() {
+    return relaunchBrowser(false);
+}
+
+export function relaunchHeadless() {
+    return relaunchBrowser(true);
 }
 
 // Persistent mode: warm the browser up 3s after module load and keep it alive.

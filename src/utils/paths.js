@@ -90,6 +90,7 @@ export const DATA_DIR = externalDir || FLUXFLOW_DIR;
 // Sub-Coordinates
 export const LOGS_DIR = path.join(DATA_DIR, 'logs');
 export const SECRET_DIR = path.join(DATA_DIR, 'secret');
+export const CHROME_DIR = path.join(DATA_DIR, 'secret', 'web-profile');
 
 // File Targets
 export const ALIAS_FILE = path.join(SECRET_DIR, '.aliasrc');

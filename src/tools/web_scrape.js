@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { acquireBrowser, releaseBrowser, closePage } from '../utils/browser_pool.js';
+import { acquireBrowser, releaseBrowser, closePage, relaunchHeadful, relaunchHeadless } from '../utils/browser_pool.js';
 const execFileAsync = promisify(execFile);
 import fs from 'fs';
 import path from 'path';
@@ -108,11 +108,13 @@ export const web_scrape = async (args) => {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         let browser = null;
         let page = null;
+        let isHeadful = false;
         try {
             // 1. Borrow the shared, warm browser
             browser = await acquireBrowser();
 
             page = await browser.newPage();
+            await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Safari/537.36');
 
             // 2. Set Viewport (let Chromium report its native User-Agent & Client Hints)
             await page.setViewport({ width: 1920, height: 1440 });
@@ -126,6 +128,104 @@ export const web_scrape = async (args) => {
 
             // 5. Deep Hydration Delay: Wait an additional 1s flat before reading data
             await new Promise(r => setTimeout(r, 1000));
+
+            // 5.5. If we hit a bot/challenge interstitial, relaunch headful with the same profile
+            const detectChallenge = () => {
+                const title = (document.title || '').toLowerCase();
+                const href = (window.location.href || '').toLowerCase();
+                const titleHits = [
+                    'just a moment',
+                    'attention required',
+                    'checking your browser',
+                    'access denied',
+                    'verify you are human',
+                    'are you a robot',
+                    'robot or human',
+                    'pardon our interruption',
+                    'security check',
+                    'ddos-guard',
+                    'bot verification'
+                ];
+                if (titleHits.some(t => title.includes(t))) return true;
+
+                const urlHits = ['/sorry/', '/cdn-cgi/challenge-platform', '/captcha', '/checkpoint/'];
+                if (urlHits.some(u => href.includes(u))) return true;
+
+                const domSelectors = [
+                    '#challenge-running',
+                    '#challenge-form',
+                    '#cf-challenge-running',
+                    '.cf-turnstile',
+                    '#px-captcha',
+                    '#amzn-captcha',
+                    'iframe[src*="recaptcha"]',
+                    'iframe[src*="hcaptcha"]',
+                    'iframe[src*="challenges.cloudflare.com"]'
+                ];
+                return domSelectors.some(sel => Boolean(document.querySelector(sel)));
+            };
+
+            if (await page.evaluate(detectChallenge)) {
+                await closePage(page);
+                browser = await relaunchHeadful();
+                isHeadful = true;
+
+                page = await browser.newPage();
+                await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Safari/537.36');
+                await page.setViewport({ width: 1920, height: 1440 });
+
+                // No 30s timeout in headful mode so the user can interact with the page,
+                // but fail immediately if the tab or browser is closed.
+                await page.goto(url, { waitUntil: 'networkidle2', timeout: 0 });
+                await new Promise((resolve, reject) => {
+                    const onDisconnect = () => reject(new Error('Browser disconnected'));
+                    const onClose = () => reject(new Error('Target closed'));
+                    browser.once('disconnected', onDisconnect);
+                    page.once('close', onClose);
+
+                    page.waitForFunction(
+                        () => {
+                            const title = (document.title || '').toLowerCase();
+                            const href = (window.location.href || '').toLowerCase();
+                            const titleHits = [
+                                'just a moment',
+                                'attention required',
+                                'checking your browser',
+                                'access denied',
+                                'verify you are human',
+                                'are you a robot',
+                                'robot or human',
+                                'pardon our interruption',
+                                'security check',
+                                'ddos-guard',
+                                'bot verification'
+                            ];
+                            if (titleHits.some(t => title.includes(t))) return false;
+                            const urlHits = ['/sorry/', '/cdn-cgi/challenge-platform', '/captcha', '/checkpoint/'];
+                            if (urlHits.some(u => href.includes(u))) return false;
+                            const domSelectors = [
+                                '#challenge-running',
+                                '#challenge-form',
+                                '#cf-challenge-running',
+                                '.cf-turnstile',
+                                '#px-captcha',
+                                '#amzn-captcha',
+                                'iframe[src*="recaptcha"]',
+                                'iframe[src*="hcaptcha"]',
+                                'iframe[src*="challenges.cloudflare.com"]'
+                            ];
+                            return !domSelectors.some(sel => Boolean(document.querySelector(sel)));
+                        },
+                        { timeout: 0 }
+                    )
+                        .then(resolve, reject)
+                        .finally(() => {
+                            browser.off('disconnected', onDisconnect);
+                            page.off('close', onClose);
+                        });
+                });
+                await new Promise(r => setTimeout(r, 1000));
+            }
 
             // 6. Deep Semantic Extraction: High-signal HTML
             let htmlContent = await page.evaluate(() => {
@@ -315,6 +415,7 @@ export const web_scrape = async (args) => {
             const markdown = rawMarkdown.substring(0, 60000);
 
             await closePage(page);
+            if (isHeadful) await relaunchHeadless().catch(() => {});
             if (browser) releaseBrowser();
             browser = null;
             // fs.writeFileSync(`scraped.md`, `Markdown parsed from [${url}]:\n\n${markdown}${rawMarkdown.length > 50000 ? '\n\n[TRUNCATED AT 50K CHARS]' : ''}`);
@@ -322,9 +423,18 @@ export const web_scrape = async (args) => {
 
         } catch (err) {
             lastError = err;
+            const closedDuringHeadful = isHeadful && (
+                /(target closed|session closed|browser has been closed|disconnected)/i.test(err?.message || '') ||
+                !page || page.isClosed() ||
+                !browser || !browser.connected
+            );
             await closePage(page);
+            if (isHeadful) await relaunchHeadless().catch(() => {});
             if (browser) releaseBrowser();
             browser = null;
+            if (closedDuringHeadful) {
+                return "ERROR: Content got blocked by Anti-bot detection.";
+            }
             try {
                 const errDir = path.join(LOGS_DIR, "web_tools", "scrape");
                 fs.mkdirSync(errDir, { recursive: true });
