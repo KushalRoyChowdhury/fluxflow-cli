@@ -130,11 +130,31 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noCo
                     } else if (args[nextKeyName] !== undefined && !isWildcardKey(nextKeyName)) {
                         nextArgValid = false; // Already captured earlier!
                     } else {
-                        // 1. Highest Index Encounter: Check if this same key appears again later downstream.
+                        // 1. Highest Index Encounter: Check if this same key appears again later downstream
+                        // OUTSIDE of quoted values (so escaped/embedded `key=` inside a string doesn't trigger a false positive).
                         // Skip this check for wildcard keys (e.g. searchContent*) since they can legitimately repeat.
                         const downstreamText = after.substring(nextKeyMatch[0].length);
-                        const nextOccurrence = isWildcardKey(nextKeyName) ? -1 : downstreamText.search(new RegExp(`,\\s*${nextKeyName}\\??\\s*=`, 'i'));
-                        if (nextOccurrence !== -1) {
+                        let hasLaterOccurrence = false;
+                        if (!isWildcardKey(nextKeyName)) {
+                            const nextKeyRegex = new RegExp(`^,\\s*${nextKeyName}\\??\\s*=`, 'i');
+                            let activeQuote = null;
+                            for (let s = 0; s < downstreamText.length; s++) {
+                                const ch = downstreamText[s];
+                                if (activeQuote) {
+                                    if (ch === activeQuote) {
+                                        let bs = 0;
+                                        for (let b = s - 1; b >= 0 && downstreamText[b] === '\\'; b--) bs++;
+                                        if (bs % 2 === 0) activeQuote = null;
+                                    }
+                                } else if (ch === '"' || ch === "'" || ch === '`') {
+                                    activeQuote = ch;
+                                } else if (ch === ',' && nextKeyRegex.test(downstreamText.substring(s))) {
+                                    hasLaterOccurrence = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (hasLaterOccurrence) {
                             nextArgValid = false;
                         } else {
                             // 2. Candidate Argument Well-Formedness Check:
@@ -227,7 +247,7 @@ export const parseArgs = (argsString, knownKeys = [], strictQuoteKeys = [], noCo
                     case '\\': return '\\';
                     default:
                         if (char === quote) return quote;
-                        return char; // Properly unescape \. \+ \( \) \* \? etc. to . + ( ) * ?
+                        return match; // Properly unescape \. \+ \( \) \* \? etc. to . + ( ) * ?
                 }
             });
         } else if (i < argsString.length && argsString[i] === '[') {
