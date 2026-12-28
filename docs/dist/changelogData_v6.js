@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.13.0": {
+        "note": "DECEMBER 29",
+        "added": [],
+        "changed": [
+            "Improved `WebScrape` anti-bot with human verification popup for captchas."
+        ],
+        "fixes": []
+    },
     "6.12.0": {
         "note": "DECEMBER 27",
         "added": [],
