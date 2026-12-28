@@ -157,12 +157,46 @@ export const web_scrape = async (args) => {
                     '#cf-challenge-running',
                     '.cf-turnstile',
                     '#px-captcha',
+                    '#px-captcha-wrapper',
+                    '[id*="px-captcha"]',
+                    '[class*="px-captcha"]',
                     '#amzn-captcha',
                     'iframe[src*="recaptcha"]',
                     'iframe[src*="hcaptcha"]',
-                    'iframe[src*="challenges.cloudflare.com"]'
+                    'iframe[src*="challenges.cloudflare.com"]',
+                    'iframe[src*="px-cloud"]',
+                    'iframe[src*="perimeterx"]',
+                    'iframe[src*="arkoselabs"]',
+                    'iframe[src*="funcaptcha"]',
+                    'iframe[src*="geetest"]',
+                    'iframe[src*="datadome"]'
                 ];
-                return domSelectors.some(sel => Boolean(document.querySelector(sel)));
+                if (domSelectors.some(sel => Boolean(document.querySelector(sel)))) return true;
+
+                // Body-text check for short interstitial pages (e.g. PerimeterX Press & Hold,
+                // where the widget itself may live inside a Shadow DOM or cross-origin iframe).
+                const bodyText = (document.body?.innerText || '').trim().toLowerCase();
+                if (bodyText && bodyText.length < 3000) {
+                    const bodyHits = [
+                        'press & hold',
+                        'press and hold',
+                        'confirm you are a human',
+                        'verify you are human',
+                        'verify you are a human',
+                        'not a bot',
+                        'are you a robot',
+                        'robot or human',
+                        'access to this page has been denied',
+                        'before we continue',
+                        'checking your browser',
+                        'human verification',
+                        'complete the security check',
+                        'please enable js and disable any ad blocker'
+                    ];
+                    if (bodyHits.some(b => bodyText.includes(b))) return true;
+                }
+
+                return false;
             };
 
             if (await page.evaluate(detectChallenge)) {
@@ -172,59 +206,111 @@ export const web_scrape = async (args) => {
 
                 page = await browser.newPage();
                 await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Safari/537.36');
-                await page.setViewport({ width: 1920, height: 1440 });
 
-                // No 30s timeout in headful mode so the user can interact with the page,
-                // but fail immediately if the tab or browser is closed.
-                await page.goto(url, { waitUntil: 'networkidle2', timeout: 0 });
-                await new Promise((resolve, reject) => {
-                    const onDisconnect = () => reject(new Error('Browser disconnected'));
-                    const onClose = () => reject(new Error('Target closed'));
-                    browser.once('disconnected', onDisconnect);
-                    page.once('close', onClose);
-
-                    page.waitForFunction(
-                        () => {
-                            const title = (document.title || '').toLowerCase();
-                            const href = (window.location.href || '').toLowerCase();
-                            const titleHits = [
-                                'just a moment',
-                                'attention required',
-                                'checking your browser',
-                                'access denied',
-                                'verify you are human',
-                                'are you a robot',
-                                'robot or human',
-                                'pardon our interruption',
-                                'security check',
-                                'ddos-guard',
-                                'bot verification'
-                            ];
-                            if (titleHits.some(t => title.includes(t))) return false;
-                            const urlHits = ['/sorry/', '/cdn-cgi/challenge-platform', '/captcha', '/checkpoint/'];
-                            if (urlHits.some(u => href.includes(u))) return false;
-                            const domSelectors = [
-                                '#challenge-running',
-                                '#challenge-form',
-                                '#cf-challenge-running',
-                                '.cf-turnstile',
-                                '#px-captcha',
-                                '#amzn-captcha',
-                                'iframe[src*="recaptcha"]',
-                                'iframe[src*="hcaptcha"]',
-                                'iframe[src*="challenges.cloudflare.com"]'
-                            ];
-                            return !domSelectors.some(sel => Boolean(document.querySelector(sel)));
-                        },
-                        { timeout: 0 }
-                    )
-                        .then(resolve, reject)
-                        .finally(() => {
-                            browser.off('disconnected', onDisconnect);
-                            page.off('close', onClose);
-                        });
+                // Attach close/disconnect listeners before navigating so closing the tab
+                // or browser during initial load fails immediately instead of hanging.
+                let closed = false;
+                let closeReason = null;
+                let rejectClosed;
+                const closedPromise = new Promise((_, reject) => {
+                    rejectClosed = reject;
                 });
-                await new Promise(r => setTimeout(r, 1000));
+                closedPromise.catch(() => {});
+
+                const onDisconnect = () => {
+                    if (closed) return;
+                    closed = true;
+                    closeReason = new Error('Browser disconnected');
+                    rejectClosed(closeReason);
+                };
+                const onClose = () => {
+                    if (closed) return;
+                    closed = true;
+                    closeReason = new Error('Target closed');
+                    rejectClosed(closeReason);
+                };
+
+                browser.once('disconnected', onDisconnect);
+                page.once('close', onClose);
+
+                try {
+                    // Use domcontentloaded instead of networkidle2 so challenge pages with
+                    // persistent requests/websockets don't stall forever.
+                    try {
+                        await Promise.race([
+                            page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }),
+                            closedPromise
+                        ]);
+                    } catch (navErr) {
+                        const msg = navErr?.message || '';
+                        if (closed || page.isClosed() || !browser.connected || /(target closed|session closed|browser has been closed|disconnected)/i.test(msg)) {
+                            throw closeReason || navErr;
+                        }
+                        // Slow navigation timeout on an interactive challenge page: proceed to polling.
+                    }
+
+                    // Poll from Node instead of page.waitForFunction so we survive navigations,
+                    // redirects, throttled RAF in background tabs, and isolated context churn.
+                    // Require several consecutive clear polls after the page finishes loading so
+                    // late-mounting challenges (like PerimeterX "Press & Hold") never cause the
+                    // headful window to close prematurely right after domcontentloaded.
+                    const REQUIRED_CLEAR_POLLS = 4; // 4 * 750ms = 3s continuously clear
+                    let clearStreak = 0;
+
+                    while (true) {
+                        if (closed || page.isClosed() || !browser.connected) {
+                            throw closeReason || new Error('Target closed');
+                        }
+
+                        let state = { challenged: false, ready: false, hasBody: false };
+                        try {
+                            const challenged = await Promise.race([
+                                page.evaluate(detectChallenge),
+                                closedPromise
+                            ]);
+                            const docState = await Promise.race([
+                                page.evaluate(() => ({
+                                    ready: document.readyState === 'complete',
+                                    hasBody: Boolean(document.body && document.body.innerText.trim().length > 0)
+                                })),
+                                closedPromise
+                            ]);
+                            state = {
+                                challenged: Boolean(challenged),
+                                ready: Boolean(docState?.ready),
+                                hasBody: Boolean(docState?.hasBody)
+                            };
+                        } catch (evalErr) {
+                            const msg = evalErr?.message || '';
+                            if (closed || page.isClosed() || !browser.connected || /(target closed|session closed|browser has been closed|disconnected)/i.test(msg)) {
+                                throw closeReason || evalErr;
+                            }
+                            // Transient context error while the challenge page redirects — reset and keep polling.
+                            clearStreak = 0;
+                            await new Promise(r => setTimeout(r, 750));
+                            continue;
+                        }
+
+                        if (!state.challenged && state.ready && state.hasBody) {
+                            clearStreak++;
+                            if (clearStreak >= REQUIRED_CLEAR_POLLS) {
+                                break;
+                            }
+                        } else {
+                            clearStreak = 0;
+                        }
+
+                        await new Promise(r => setTimeout(r, 750));
+                    }
+
+                    await Promise.race([
+                        new Promise(r => setTimeout(r, 1000)),
+                        closedPromise
+                    ]);
+                } finally {
+                    browser.off('disconnected', onDisconnect);
+                    page.off('close', onClose);
+                }
             }
 
             // 6. Deep Semantic Extraction: High-signal HTML
@@ -429,11 +515,17 @@ export const web_scrape = async (args) => {
                 !browser || !browser.connected
             );
             await closePage(page);
-            if (isHeadful) await relaunchHeadless().catch(() => {});
+            if (isHeadful) {
+                if (closedDuringHeadful) {
+                    relaunchHeadless().catch(() => {});
+                } else {
+                    await relaunchHeadless().catch(() => {});
+                }
+            }
             if (browser) releaseBrowser();
             browser = null;
             if (closedDuringHeadful) {
-                return "ERROR: Content got blocked by Anti-bot detection.";
+                return "ERROR: Content got blocked by bot detection";
             }
             try {
                 const errDir = path.join(LOGS_DIR, "web_tools", "scrape");

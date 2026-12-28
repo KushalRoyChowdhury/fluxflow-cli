@@ -2,6 +2,12 @@ import puppeteer from 'puppeteer';
 import { getPuppeteerConfig } from './puppeteer_helper.js';
 import { CHROME_DIR } from './paths.js'
 
+// Avoid rebrowser-patches' detectable binding handshake fallback when looking up
+// the page execution context ID; our tools only access standard DOM APIs.
+if (!process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE) {
+    process.env.REBROWSER_PATCHES_RUNTIME_FIX_MODE = 'alwaysIsolated';
+}
+
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes
 
 // Default (unset or anything other than 'false'): auto-start 3s after module load and
@@ -21,6 +27,7 @@ async function launch(headless = currentHeadless) {
     const browser = await puppeteer.launch({
         ...(cfg.browser ? { browser: cfg.browser } : {}),
         headless,
+        ...(headless ? {} : { defaultViewport: null }),
         executablePath: cfg.executablePath || undefined,
         userDataDir: `${CHROME_DIR}`,
         ignoreDefaultArgs: ['--enable-automation'], // Stops the default snitch flag
@@ -29,7 +36,7 @@ async function launch(headless = currentHeadless) {
             '--disable-setuid-sandbox',
             '--disable-dev-shm-usage',
             '--disable-blink-features=AutomationControlled', // Hides navigator.webdriver
-            '--window-size=1366,768',
+            ...(headless ? ['--window-size=1366,768'] : ['--start-maximized']),
             '--hide-crash-restore-bubble',
             '--disable-session-crashed-bubble'
         ]
