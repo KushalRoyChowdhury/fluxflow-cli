@@ -304,7 +304,7 @@ const BridgeRejected = ({ width, height, aiProvider, theme = 'Dark', reason }) =
                         {isVersion
                             ? 'Your FluxFlow CLI version is not supported by the '
                             : 'CWD mismatch from '}
-                        {!isVersion && <Text bold color={colors.text}>{ideName}</Text>}
+                        {!isVersion && <Text>opened</Text>}
                         {!isVersion && ' workspace. '}
                         IDE features aren&apos;t available right now.
                     </Text>
