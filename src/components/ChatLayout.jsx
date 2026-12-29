@@ -91,7 +91,7 @@ const formatThinkText = (cleaned, columns = 80, theme = 'Dark') => {
 // ============================================================================
 // PRE-COMPILED REGEXES (Prevents V8 recompilation during React render loop)
 // ============================================================================
-const REGEX_MD_TOKENS = /(```[\s\S]*?```|`[^`\r\n]+`|\*\*.*?\*\*|\*.*?\*|\\\(.*?\\\)|\\\[.*?\\\]|\$.*?\$|\[.*?\]\s*\(.*?\)|\[[^\x1b\[\]\r\n]+\]\s*\[(?:https?:\/\/[^\s\]]+|#[^\s\]]+)\]|https?:\/\/[^\s)]+)/g;
+const REGEX_MD_TOKENS = /(```[\s\S]*?```|`[^`\r\n]+`|\*\*.*?\*\*|\*.*?\*|\\\(.*?\\\)|\\\[.*?\\\]|\$\$[\s\S]*?\$\$|\$(?!\s)(?:\\.|[^$\r\n])+?(?<!\s)\$(?!\d)|\[.*?\]\s*\(.*?\)|\[[^\x1b\[\]\r\n]+\]\s*\[(?:https?:\/\/[^\s\]]+|#[^\s\]]+)\]|https?:\/\/[^\s)]+)/g;
 const REGEX_FENCED_CODE = /```(\w*)\n?([\s\S]*?)(?:```|$)/;
 const REGEX_LATEX_FRAC = /\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g;
 const REGEX_LATEX_STYLE = /(\\(?:mathbf|textbf|textit|underline|texttt)\{[^{}]*\})/g;
@@ -332,8 +332,9 @@ const InlineMarkdown = React.memo(({ text, color, italic, theme = 'Dark' }) => {
                     );
                 }
 
-                if (part.startsWith('$') && part.endsWith('$')) {
-                    const content = part.slice(1, -1);
+                if (part.startsWith('$') && part.endsWith('$') && part.length >= 2) {
+                    const isDisplayMath = part.startsWith('$$') && part.endsWith('$$') && part.length >= 4;
+                    const content = isDisplayMath ? part.slice(2, -2) : part.slice(1, -1);
                     return (
                         <Text key={j} color="yellow">
                             {renderLatexText(content, j)}
