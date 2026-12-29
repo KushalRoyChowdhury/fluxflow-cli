@@ -169,4 +169,5 @@ Flux Flow runs entirely locally on your machine.
 MIT © 2026 Flux Flow
 
 ---
+
 *Forged with ⚡ and 🧬. Welcome to the FluxFlow.*
