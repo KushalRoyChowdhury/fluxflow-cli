@@ -5485,21 +5485,22 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                         }
 
                                         if (approval === 'deny') {
-                                            let denyMsg = `Permission Denied: Prohibited ${normToolName === 'exec_command' ? 'Command' : 'file edit'}.`;
+                                            let denyMsg = `Prohibited ${normToolName === 'exec_command' ? 'Command' : 'Edit'}`;
                                             if (isAlwaysAskFile) {
                                                 const targetName = path.basename(askFilePath || '.env');
-                                                denyMsg = `User denied reading ${targetName}`;
+                                                denyMsg = `Reading ${targetName} denied by user as sensitive`;
                                             } else if (isOverwritePrompt && denyReason === 'user') {
-                                                denyMsg = 'User rejected file over-write. If needed AskUser how to proceed';
+                                                denyMsg = 'File overwrite denied by user';
                                             } else if (denyReason === 'user') {
-                                                denyMsg = 'Permission Denied by User';
+                                                denyMsg = `${normToolName === 'exec_command' ? 'Command execution' : 'Edit'} denied by user`;
                                             } else if (denyReason === 'settings') {
-                                                denyMsg = 'Permission Denied by User Policy';
+                                                denyMsg = 'Command execution blocked by user policy';
                                             } else if (denyReason === 'network') {
-                                                denyMsg = 'Permission Denied: Sandbox Network Access Disabled by User Policy.';
+                                                denyMsg = 'Network access via shell is blocked by user policy';
                                             } else if (denyReason === 'prohibited' && normToolName === 'exec_command') {
-                                                denyMsg = 'Permission Denied: Prohibited Command in User Policy';
+                                                denyMsg = 'Command execution blocked by user policy';
                                             }
+                                            denyMsg += '. If needed AskUser how to proceed';
 
                                             if (normToolName === 'view_file') {
                                                 const deniedLabel = `✘ Read Denied: ${parseArgs(toolCall.args, ['path', 'targetPath', 'file']).path?.replaceAll('\\', '/') || '.env'}`;
@@ -5572,6 +5573,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
 
                                 let execToolContext = {
                                     chatId, history, onChunk: (chunk) => settings.onExecChunk ? settings.onExecChunk(chunk) : null, onAskUser: settings.onAskUser,
+                                    onToolApproval: settings.onToolApproval,
                                     systemSettings: settings.systemSettings,
                                     mode,
                                     isMultiModal: isModelMultimodal(targetModel),
@@ -6446,39 +6448,6 @@ export const runSubagent = async (task, settings, model = null, allowedTools = n
         }
     }
 
-    // Helper to validate and block dangerous/destructive commands for subagents
-    const isSubagentCommandAllowed = (cmdString) => {
-        if (!cmdString || typeof cmdString !== 'string') return { allowed: true };
-
-        const DANGEROUS_PATTERNS = [
-            // Destructive file deletion / formatting
-            /rm\s+-[rf]{1,2}\s+[\/*.]/i,
-            /rmdir\s+\/[sq]/i,
-            /del\s+\/[fsq]/i,
-            /\bformat\b\s+[a-z]:/i,
-            /mkfs/i,
-            /dd\s+if=/i,
-            // System shutdown / reboot / killall
-            /\b(shutdown|reboot|poweroff|init\s+0|init\s+6)\b/i,
-            // Low level disk / raw write / partition / chmod dangerous
-            /chmod\s+(-R\s+)?777\s+[\/*.]/i,
-            /chown\s+(-R\s+)?root/i,
-            // Dangerous git force / reset operations on remote / system
-            /git\s+push\s+.*--force/i,
-            /git\s+clean\s+-fdx/i,
-            // System-level privilege escalation
-            /\bsudo\s+su\b/i,
-            /\bsu\s+-\b/i
-        ];
-
-        for (const pattern of DANGEROUS_PATTERNS) {
-            if (pattern.test(cmdString)) {
-                return { allowed: false, reason: `Blocked potentially destructive or unsafe command pattern: "${pattern.source}"` };
-            }
-        }
-        return { allowed: true };
-    };
-
     const targetModel = model || subAgentCustomModel || settings?.modelName || settings?.activeModel || savedSettings.activeModel;
     const osDetected = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux';
 
@@ -6518,7 +6487,7 @@ ${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 - CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
 - PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks, indentation & escape sequences. replaceAll replaces every search match'}
 - WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
-- ${subRunSignature}. ${subRunDesc}. Dont delete files without user permission`.trim();
+- ${subRunSignature}. ${subRunDesc}`.trim();
 
     const systemInstructionSubAgent = `<system>
 Role: Subagent helping the main Agent
@@ -6683,15 +6652,58 @@ Current Time: ${time}
                 continue;
             }
 
-            // Command safety validation for subagents (groundwork for terminal execution)
+            // Command safety validation & sensitive file read guard for subagents (reuses main agent's onToolApproval policy & popup)
             if (normalizedToolName === 'exec_command' || normalizedToolName === 'execcommand' || normalizedToolName === 'run') {
-                const cmdArg = parseArgs(toolCall.args, ['command', 'background', 'timeout']).command || '';
-                const cmdCheck = isSubagentCommandAllowed(cmdArg);
-                if (!cmdCheck.allowed) {
-                    const blockMsg = `ERROR: [SECURITY RESTRICTION] Subagent execution blocked command: ${cmdCheck.reason}`;
-                    if (logCallback) logCallback(`[Blocked Command] ${cmdArg} - ${cmdCheck.reason}\n`);
-                    toolResultsStr += `${blockMsg}\n\n`;
-                    continue;
+                if (settings.onToolApproval) {
+                    const cmdArg = parseArgs(toolCall.args, ['command', 'background', 'timeout']).command || '';
+                    const approvalOpts = settings.subagentTitle ? { subagentName: settings.subagentTitle } : {};
+                    let approval = null;
+                    let denyReason = 'user';
+
+                    try {
+                        const preCheck = await settings.onToolApproval('exec_command', toolCall.args, { ...approvalOpts, checkOnly: true });
+                        if (preCheck === 'allow' || preCheck === 'deny') {
+                            approval = preCheck;
+                            if (preCheck === 'deny') denyReason = 'settings';
+                        }
+                    } catch (e) { }
+
+                    if (!approval) {
+                        approval = await settings.onToolApproval('exec_command', toolCall.args, approvalOpts);
+                        if (approval === 'deny') denyReason = 'user';
+                    }
+
+                    if (approval === 'deny') {
+                        let blockMsg = denyReason === 'settings'
+                            ? `DENIED: Command execution blocked by user security policy`
+                            : `DENIED: Command execution denied by user`;
+                        blockMsg += `. If needed AskUser${isAsync ? '/AskMain' : ''} how to proceed`;
+                        if (logCallback) logCallback(`[Blocked Command] ${cmdArg} - ${blockMsg}\n`);
+                        toolResultsStr += `[ACTION RESULT]: ${blockMsg}\n\n`;
+                        await incrementUsage('toolDenied');
+                        continue;
+                    }
+                }
+            } else if (normalizedToolName === 'view_file' || normalizedToolName === 'viewfile' || normalizedToolName === 'readfile') {
+                if (settings.onToolApproval) {
+                    const parsedArgs = parseArgs(toolCall.args, ['path', 'targetPath', 'file', 'StartLine', 'EndLine', 'start_line', 'end_line', 'startLine', 'endLine', 'offset', 'limit']);
+                    const askFilePath = parsedArgs.path || parsedArgs.targetPath || parsedArgs.file || '';
+                    if (askFilePath) {
+                        const patternList = mergedSettings?.systemSettings?.alwaysAskFiles || '.env, .env.*, *.env';
+                        if (matchesPathPattern(askFilePath, patternList)) {
+                            const approvalOpts = settings.subagentTitle ? { subagentName: settings.subagentTitle } : {};
+                            const approval = await settings.onToolApproval('view_file', toolCall.args, approvalOpts);
+                            if (approval === 'deny') {
+                                const targetName = path.basename(askFilePath || '.env');
+                                let blockMsg = `DENIED: Reading ${targetName} denied by user as sensitive`;
+                                blockMsg += `. If needed AskUser${isAsync ? '/AskMain' : ''} how to proceed`;
+                                if (logCallback) logCallback(`[Blocked Read] ${askFilePath} - ${blockMsg}\n`);
+                                toolResultsStr += `[ACTION RESULT]: ${blockMsg}\n\n`;
+                                await incrementUsage('toolDenied');
+                                continue;
+                            }
+                        }
+                    }
                 }
             }
 

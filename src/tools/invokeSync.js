@@ -78,6 +78,7 @@ export const invokeSync = async (args, context = {}) => {
     const syncContext = {
         ...context,
         taskId: taskId,
+        subagentTitle: title,
         onHistoryUpdate: (updatedHistory) => {
             taskEntry.history = [...updatedHistory];
             saveSubagentContext(taskEntry);

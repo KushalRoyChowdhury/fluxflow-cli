@@ -1704,10 +1704,53 @@ export default function App({ args = [] }) {
     const approvedFilesRef = useRef(new Set());
     const approvedCommandsRef = useRef(new Set());
     const [pendingApproval, setPendingApproval] = useState(null);
+    // FCFS queue for concurrent tool approval calls (e.g. multiple parallel subagents + main agent).
+    // pendingApproval always mirrors approvalQueueRef.current[0]; the rest wait their turn.
+    const approvalQueueRef = useRef([]);
     const [pendingAsk, setPendingAsk] = useState(null);
     // FCFS queue for concurrent AskUser calls (e.g. multiple parallel subagents).
     // pendingAsk always mirrors askQueueRef.current[0]; the rest wait their turn.
     const askQueueRef = useRef([]);
+
+    const advanceApprovalQueue = () => {
+        const next = approvalQueueRef.current[0] || null;
+        if (next) {
+            setPendingApproval(next);
+            setActiveView(next.viewType || 'approval');
+        } else {
+            setPendingApproval(null);
+            setActiveView('chat');
+        }
+    };
+
+    const enqueueApproval = ({ tool, args, viewType, isOverwrite = false, subagentName = null }) => {
+        showUserActionRequiredNotification();
+        return new Promise((resolve) => {
+            let resolvedFlag = false;
+            const approvalId = 'appr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+            const entry = {
+                id: approvalId,
+                tool,
+                args,
+                viewType,
+                isOverwrite,
+                subagentName,
+                resolve: (decision) => {
+                    if (resolvedFlag) return;
+                    resolvedFlag = true;
+                    const wasHead = approvalQueueRef.current[0]?.id === approvalId;
+                    approvalQueueRef.current = approvalQueueRef.current.filter(e => e.id !== approvalId);
+                    if (wasHead) advanceApprovalQueue();
+                    resolve(decision);
+                }
+            };
+            approvalQueueRef.current = [...approvalQueueRef.current, entry];
+            if (approvalQueueRef.current.length === 1) {
+                setPendingApproval(entry);
+                setActiveView(viewType);
+            }
+        });
+    };
 
     const advanceAskQueue = () => {
         const next = askQueueRef.current[0] || null;
@@ -1721,8 +1764,13 @@ export default function App({ args = [] }) {
     };
 
     const resetPendingApproval = (decision) => {
-        setPendingApproval(null);
-        setActiveView('chat');
+        const head = approvalQueueRef.current[0];
+        if (head) {
+            head.resolve(decision || 'deny');
+        } else {
+            setPendingApproval(null);
+            setActiveView('chat');
+        }
     };
 
     const formatDuration = (totalSecs) => {
@@ -2377,9 +2425,14 @@ export default function App({ args = [] }) {
                 didSignalTerminationRef.current = true;
                 signalTermination();
                 terminateActiveCommand();
-                if (pendingApproval) {
-                    pendingApproval.resolve('deny');
+                if (pendingApproval || approvalQueueRef.current.length > 0) {
+                    // Drain every queued approval so no subagent is left waiting on an unresolved promise.
+                    const pendingApprovals = [...approvalQueueRef.current];
+                    approvalQueueRef.current = [];
                     setPendingApproval(null);
+                    pendingApprovals.forEach(entry => {
+                        try { entry.resolve('deny'); } catch { /* ignore */ }
+                    });
                 }
                 if (pendingAsk || askQueueRef.current.length > 0) {
                     // Drain every queued AskUser so no subagent is left waiting on an unresolved promise.
@@ -5612,10 +5665,11 @@ export default function App({ args = [] }) {
                                     }
                                     if (isAlwaysAsk) {
                                         if (options.checkOnly) return null;
-                                        return new Promise((resolve) => {
-                                            showUserActionRequiredNotification();
-                                            setPendingApproval({ tool, args, resolve });
-                                            setActiveView('terminalApproval');
+                                        return enqueueApproval({
+                                            tool,
+                                            args,
+                                            viewType: 'terminalApproval',
+                                            subagentName: options.subagentName || null
                                         });
                                     }
                                     if (isAutoApproved || (systemSettings?.autoApproveGit && /^git\s+commit\b/i.test(rawCmd))) {
@@ -5626,10 +5680,11 @@ export default function App({ args = [] }) {
 
                                     if (options.checkOnly) return null;
 
-                                    return new Promise((resolve) => {
-                                        showUserActionRequiredNotification();
-                                        setPendingApproval({ tool, args, resolve });
-                                        setActiveView('terminalApproval');
+                                    return enqueueApproval({
+                                        tool,
+                                        args,
+                                        viewType: 'terminalApproval',
+                                        subagentName: options.subagentName || null
                                     });
                                 }
 
@@ -5637,10 +5692,12 @@ export default function App({ args = [] }) {
 
                                 if (options.checkOnly) return null;
 
-                                return new Promise((resolve) => {
-                                    showUserActionRequiredNotification();
-                                    setPendingApproval({ tool, args, resolve, isOverwrite: Boolean(options.isOverwritePrompt || shouldForceOverwritePrompt) });
-                                    setActiveView('approval');
+                                return enqueueApproval({
+                                    tool,
+                                    args,
+                                    viewType: 'approval',
+                                    isOverwrite: Boolean(options.isOverwritePrompt || shouldForceOverwritePrompt),
+                                    subagentName: options.subagentName || null
                                 });
                             },
                             onAskUser: async (question, options) => {
@@ -8429,12 +8486,13 @@ export default function App({ args = [] }) {
                 const isOverwriteModal = Boolean(pendingApproval?.isOverwrite);
                 const approvalParsedArgs = parseArgs(pendingApproval?.args || '{}');
                 const approvalFilePath = approvalParsedArgs.path || approvalParsedArgs.targetPath || approvalParsedArgs.file || '';
+                const approvalActorLabel = pendingApproval?.subagentName ? `SubAgent ${pendingApproval.subagentName}` : 'Agent';
 
                 if (isOverwriteModal) {
                     return (
                         <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
                             <Text color={colors.text} bold underline>OVERWRITE PROTECTION</Text>
-                            <Text marginTop={1}>Agent wants to rewrite <Text color={colors.primary} bold>{approvalFilePath || 'file'}</Text>. This will overwrite the existing file content completely.</Text>
+                            <Text marginTop={1}>{approvalActorLabel} wants to rewrite <Text color={colors.primary} bold>{approvalFilePath || 'file'}</Text>. This will overwrite the existing file content completely.</Text>
 
                             <Box marginTop={1}>
                                 <CommandMenu
@@ -8446,8 +8504,6 @@ export default function App({ args = [] }) {
                                     onSelect={(item) => {
                                         const decision = item.value === 'deny' ? 'deny' : 'allow';
                                         pendingApproval.resolve(decision);
-                                        setPendingApproval(null);
-                                        setActiveView('chat');
                                     }}
                                     theme={systemSettings.theme}
                                 />
@@ -8459,7 +8515,7 @@ export default function App({ args = [] }) {
                 return (
                     <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
                         <Text color={colors.text} bold underline>{pendingApproval?.tool === 'view_file' ? 'FILE READ PERMISSION' : 'FILE WRITE PERMISSION'}</Text>
-                        <Text marginTop={1}>The agent is attempting to {pendingApproval?.tool === 'view_file' ? 'read' : 'modify'}: <Text color={colors.primary}>{parseArgs(pendingApproval?.args || '{}').path || 'Unknown File'}</Text></Text>
+                        <Text marginTop={1}>{approvalActorLabel} wants to {pendingApproval?.tool === 'view_file' ? 'read' : 'modify'}: <Text color={colors.primary}>{parseArgs(pendingApproval?.args || '{}').path || 'Unknown File'}</Text></Text>
 
                         {pendingApproval?.tool === 'view_file' ? null : (!isBridgeConnected() ? (
                             <Box marginTop={1} borderStyle="single" borderColor="#333" paddingX={1} flexDirection="column">
@@ -8559,8 +8615,6 @@ export default function App({ args = [] }) {
 
                                             const decision = item.value === 'deny' ? 'deny' : 'allow';
                                             pendingApproval.resolve(decision);
-                                            setPendingApproval(null);
-                                            setActiveView('chat');
                                         }}
                                         theme={systemSettings.theme}
                                     />
@@ -8690,11 +8744,12 @@ export default function App({ args = [] }) {
                     />
                 );
             case 'terminalApproval':
+                const terminalActorLabel = pendingApproval?.subagentName ? `SubAgent ${pendingApproval.subagentName}` : 'Agent';
                 return (
                     <Box flexDirection="column" borderStyle="round" borderColor={colors.border || colors.text} paddingX={2} paddingY={1} width="100%">
                         <Text color={colors.text} bold underline>TERMINAL COMMAND OVERSIGHT</Text>
                         <Box marginTop={1}>
-                            <Text>Agent requested to run: <Text color="yellow" bold>{parseArgs(pendingApproval?.args || '{}').command || 'Unknown Command'}</Text></Text>
+                            <Text>{terminalActorLabel} wants to run: <Text color="yellow" bold>{parseArgs(pendingApproval?.args || '{}').command || 'Unknown Command'}</Text></Text>
                         </Box>
 
                         <Box marginTop={1}>
@@ -8717,8 +8772,6 @@ export default function App({ args = [] }) {
 
                                             const decision = item.value === 'deny' ? 'deny' : 'allow';
                                             pendingApproval.resolve(decision);
-                                            setPendingApproval(null);
-                                            setActiveView('chat');
                                         }}
                                         theme={systemSettings.theme}
                                     />
