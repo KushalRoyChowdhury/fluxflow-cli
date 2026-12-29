@@ -171,12 +171,18 @@ export const web_scrape = async (args) => {
                     'iframe[src*="geetest"]',
                     'iframe[src*="datadome"]'
                 ];
-                if (domSelectors.some(sel => Boolean(document.querySelector(sel)))) return true;
+                const isVisible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const rect = el.getBoundingClientRect();
+                    return rect.width > 0 && rect.height > 0;
+                };
+                if (domSelectors.some(sel => Array.from(document.querySelectorAll(sel)).some(isVisible))) return true;
 
                 // Body-text check for short interstitial pages (e.g. PerimeterX Press & Hold,
                 // where the widget itself may live inside a Shadow DOM or cross-origin iframe).
                 const bodyText = (document.body?.innerText || '').trim().toLowerCase();
-                if (bodyText && bodyText.length < 3000) {
+                if (bodyText && bodyText.length < 1500) {
                     const bodyHits = [
                         'press & hold',
                         'press and hold',
@@ -270,7 +276,7 @@ export const web_scrape = async (args) => {
                             ]);
                             const docState = await Promise.race([
                                 page.evaluate(() => ({
-                                    ready: document.readyState === 'complete',
+                                    ready: document.readyState === 'complete' || document.readyState === 'interactive',
                                     hasBody: Boolean(document.body && document.body.innerText.trim().length > 0)
                                 })),
                                 closedPromise
