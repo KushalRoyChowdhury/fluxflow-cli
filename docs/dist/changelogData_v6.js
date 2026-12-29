@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.14.0": {
+        "note": "DECEMBER 29",
+        "added": [
+            "Added security (HITL) support in SubAgents."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "6.13.0": {
         "note": "DECEMBER 29",
         "added": [],
