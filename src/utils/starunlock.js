@@ -2,6 +2,7 @@ import http from 'node:http';
 import { markRepoStarred } from './secrets_v2.js';
 
 export const REPO_URL = 'https://github.com/KushalRoyChowdhury/fluxflow-cli';
+export const STAR_SERVER_PORT = 52150;
 
 /**
  * Spin up a tiny local HTTP server that acts as a click beacon for the
@@ -9,7 +10,7 @@ export const REPO_URL = 'https://github.com/KushalRoyChowdhury/fluxflow-cli';
  * hits /star), we mark the repo as starred and 302-redirect them to the
  * actual GitHub repo. Server self-destructs on timeout or process exit.
  */
-export const startStarServer = (timeoutMs = 5 * 60 * 1000) => {
+export const startStarServer = (timeoutMs = 5 * 60 * 1000, port = STAR_SERVER_PORT) => {
     let clicked = false;
     const server = http.createServer((req, res) => {
         const pathname = (req.url || '/').split('?')[0];
@@ -31,7 +32,7 @@ export const startStarServer = (timeoutMs = 5 * 60 * 1000) => {
         externalResolve(null);
     });
     server.unref(); // never keep the CLI process alive just for this
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', () => {
         const address = server.address();
         externalResolve(address && address.port ? `http://127.0.0.1:${address.port}/star` : null);
     });

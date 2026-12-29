@@ -3175,7 +3175,7 @@ export default function App({ args = [] }) {
         { cmd: '/btw', desc: 'Ask a question without intefering with ongoing tasks', keyword: 'aside side quick ephemeral parallel background query interrupt' },
         { cmd: '/files', desc: 'List loaded instruction and skill files', keyword: 'context prompt markdown md fluxflow rules docs active' },
         { cmd: '/target', desc: 'Show current provider and model', keyword: 'active status info endpoint llm config check inspect' },
-        { cmd: '/kill', desc: 'Kill a process by PID', keyword: 'stop terminate end abort background task tree id', subs: processList.map(p => { let rightSide; if (p.isRoot) { rightSide = 'FluxFlow'; } else if (p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140'))) { rightSide = 'Internal'; } else { rightSide = p.url || p.name; } return { cmd: String(p.pid), display: `PID: ${p.pid}`, rightDesc: rightSide, desc: rightSide }; }) },
+        { cmd: '/kill', desc: 'Kill a process by PID', keyword: 'stop terminate end abort background task tree id', subs: (() => { let seenChrome = false; return processList.filter(p => { if ((p.name || '').toLowerCase() === 'chrome.exe') { if (seenChrome) return false; seenChrome = true; } return true; }).map(p => { const pName = (p.name || '').toLowerCase(); let rightSide; if (p.isRoot) { rightSide = 'FluxFlow'; } else if ((p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140') || p.url.includes(':52150'))) || (p.cmd && p.cmd.includes('usage-daemon-worker')) || pName.includes('snoretoast') || pName === 'chrome.exe') { rightSide = 'Internal'; } else { rightSide = p.url || p.name; } return { cmd: String(p.pid), display: `PID: ${p.pid}`, rightDesc: rightSide, desc: rightSide }; }); })() },
         { cmd: '/display', desc: 'Select Active Display (Computer Use)', keyword: 'monitor screen primary secondary multi gui resolution switch', subs: [{ cmd: 'primary', desc: 'Primary Display (Display 1)' }, { cmd: 'secondary', desc: 'Secondary Display (Display 2)' }] },
         { cmd: '/update', desc: 'Check/Install updates', keyword: 'upgrade version latest npm release cli patch changelog', subs: [{ cmd: 'latest', desc: 'Install latest release' }, { cmd: 'check', desc: 'Check for new version' }] },
         { cmd: '/changelog', desc: 'View latest updates', keyword: 'release notes history version patch feature fix new whats' },
@@ -4954,15 +4954,17 @@ export default function App({ args = [] }) {
                                 }];
                             });
                         } else {
-                            // Check if target PID is protected (main process or internal usageDaemon)
+                            // Check if target PID is protected (main process, internal daemons, snoretoast, or chrome)
                             const isMainProcess = targetPid === process.pid;
                             const isInternalDaemon = processList.some(p => p.pid === targetPid && (
                                 p.isRoot ||
-                                (p.url && p.url.includes(':52991')) ||
-                                (p.cmd && p.cmd.includes('usage-daemon-worker'))
+                                (p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140') || p.url.includes(':52150'))) ||
+                                (p.cmd && p.cmd.includes('usage-daemon-worker')) ||
+                                (p.name || '').toLowerCase().includes('snoretoast')
                             ));
+                            const isChromeProcess = processList.some(p => p.pid === targetPid && (p.name || '').toLowerCase() === 'chrome.exe');
 
-                            if (isMainProcess || isInternalDaemon) {
+                            if (isMainProcess || isInternalDaemon || isChromeProcess) {
                                 const procLabel = isMainProcess ? 'FluxFlow (Main Process)' : 'Internal Process';
                                 setMessages(prev => {
                                     setCompletedIndex(prev.length + 1);

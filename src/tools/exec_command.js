@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import { parseArgs } from '../utils/arg_parser.js';
 import { isPsAvailable, isPwshAvailable, getPreferredWindowsShell, getGitBashPath } from '../data/main_tools.js';
+import { registerSpawnedPid } from '../utils/process.js';
 
 // Attempt to load node-pty for a more authentic terminal experience
 let pty = null;
@@ -636,6 +637,7 @@ export const exec_command = async (args, options = {}) => {
                     });
                     activeChildProcess = ptyProcess;
                     isActiveCommandPty = true;
+                    if (ptyProcess?.pid) registerSpawnedPid(ptyProcess.pid);
                     let output = '';
 
                     let isResolved = false;
@@ -646,7 +648,7 @@ export const exec_command = async (args, options = {}) => {
                             if (onChunk) onChunk(data);
 
                             const cleanOut = stripAnsi(output);
-                            if (/(?:Network:\s+use\s+--host\s+to|Network:\s+Type\s+--host\s+to|Local:\s+http:\/\/localhost:\d+|ready in \d+\s*ms|Compiled successfully|Development server is running|Listening on:)/i.test(cleanOut)) {
+                            if (/(?:Network:\s+(?:use|Type)\s+--host\s+to|Local:\s+https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+|ready in \d+(?:\.\d+)?\s*(?:ms|s)\b|Compiled successfully|Project is running at\s+https?:\/\/|Listening (?:on|at)\s*:?\s*(?:port\s+)?(?:\d+|https?:\/\/|tcp:\/\/|localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])|(?:Development )?server (?:is )?(?:running|started|listening)|started server on\s+|Serving HTTP on\s+|Uvicorn running on\s+https?:\/\/|Application startup complete|Running on\s+https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d+|Starting development server at\s+https?:\/\/)/i.test(cleanOut)) {
                                 isResolved = true;
                                 setTimeout(() => resolve(`Dev server started successfully in background.\n\n${cleanOut}`), 500);
                             }
@@ -761,6 +763,7 @@ const runStandardSpawn = (resolve, command, rawCommand, netEnv, onChunk, shellTy
 
     activeChildProcess = child;
     isActiveCommandPty = false;
+    if (child?.pid) registerSpawnedPid(child.pid);
 
     // Handle stdin errors (like EPIPE)
     if (child.stdin) {

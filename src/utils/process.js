@@ -3,6 +3,22 @@ import util from 'util';
 
 const execAsync = util.promisify(exec);
 
+// PIDs spawned by exec_command (e.g. bash/powershell) so orphaned children
+// remain discoverable even if the intermediate shell exits on Windows.
+const trackedShellPids = new Set();
+
+/**
+ * Registers a spawned shell/command PID for orphan-aware process tree tracking.
+ *
+ * @param {number} pid
+ */
+export function registerSpawnedPid(pid) {
+    const num = Number(pid);
+    if (num && !isNaN(num)) {
+        trackedShellPids.add(num);
+    }
+}
+
 /**
  * Gets map of PID to listening localhost URLs.
  * e.g. { 12020: "http://localhost:52991" }
@@ -158,27 +174,46 @@ export async function getProcessTree(rootPid = process.pid) {
         'wmic.exe'
     ]);
 
-    while (queue.length > 0) {
-        const currPid = queue.shift();
-        const children = childrenMap.get(currPid) || [];
-        for (const childPid of children) {
-            if (!visited.has(childPid)) {
-                visited.add(childPid);
-                const childProc = pidMap.get(childPid);
-                if (childProc) {
-                    childProc.isRoot = false;
-                    if (portMap.has(childPid)) {
-                        childProc.url = portMap.get(childPid);
+    const processQueue = () => {
+        while (queue.length > 0) {
+            const currPid = queue.shift();
+            const children = childrenMap.get(currPid) || [];
+            for (const childPid of children) {
+                if (!visited.has(childPid)) {
+                    visited.add(childPid);
+                    const childProc = pidMap.get(childPid);
+                    if (childProc) {
+                        childProc.isRoot = false;
+                        if (portMap.has(childPid)) {
+                            childProc.url = portMap.get(childPid);
+                        }
+                        // Filter noisy system console / shell wrappers unless they are bound to a port
+                        const procName = (childProc.name || '').toLowerCase();
+                        if (childProc.url || !SYSTEM_IGNORE_NAMES.has(procName)) {
+                            tree.push(childProc);
+                        }
+                        queue.push(childPid);
                     }
-                    // Filter noisy system console / shell wrappers unless they are bound to a port
-                    const procName = (childProc.name || '').toLowerCase();
-                    if (childProc.url || !SYSTEM_IGNORE_NAMES.has(procName)) {
-                        tree.push(childProc);
-                    }
-                    queue.push(childPid);
                 }
             }
         }
+    };
+
+    processQueue();
+
+    // Recover orphaned descendants of exited shells (e.g., `bash -c "npm run dev &"`)
+    for (const trackedPid of trackedShellPids) {
+        if (!pidMap.has(trackedPid) && !childrenMap.has(trackedPid)) {
+            trackedShellPids.delete(trackedPid);
+            continue;
+        }
+        if (!visited.has(trackedPid)) {
+            visited.add(trackedPid);
+            queue.push(trackedPid);
+        }
+    }
+    if (queue.length > 0) {
+        processQueue();
     }
 
     return tree;
