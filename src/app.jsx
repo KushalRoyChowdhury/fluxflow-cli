@@ -3356,6 +3356,18 @@ export default function App({ args = [] }) {
                     setInput('');
                     return;
                 }
+            } else if (hintText === '/stats' || hintText.startsWith('/stats ')) {
+                setInput('');
+                const run = async () => {
+                    const usage = await getDailyUsage();
+                    const mUsage = await getMonthlyUsage();
+                    setDailyUsage(usage);
+                    setMonthlyUsage(mUsage);
+                    setStatsMode('daily');
+                    setActiveView('stats');
+                };
+                run();
+                return;
             } else if (hintText.startsWith('/')) {
                 setMessages(prev => {
                     setCompletedIndex(prev.length + 1);
