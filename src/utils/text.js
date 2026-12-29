@@ -12,6 +12,18 @@ export const flattenString = (str) => {
 };
 
 /**
+ * Computes the continuation indentation for wrapped lines, matching the
+ * original line's indentation (like VS Code's `wrappedIndent: "same"`)
+ * while reserving enough room for content on narrow widths.
+ */
+export const getContinuationIndent = (indent, width) => {
+    if (!indent || width <= 5) return '';
+    const minContentWidth = Math.min(16, Math.max(8, Math.floor(width / 3)));
+    const maxIndentWidth = Math.max(0, width - minContentWidth);
+    return indent.length <= maxIndentWidth ? indent : indent.substring(0, maxIndentWidth);
+};
+
+/**
  * High-fidelity word wrapping that preserves indentation and whitespace.
  * ANSI-aware: does not count escape sequences in width calculation.
  */
@@ -108,6 +120,7 @@ export const wrapText = (text, width) => {
 
         const leadingSpaceMatch = sLine.match(/^(\s*)/);
         const indent = leadingSpaceMatch ? leadingSpaceMatch[1] : '';
+        const continuationIndent = getContinuationIndent(indent, width);
 
         tokens.forEach((token) => {
             if (token.length === 0) return;
@@ -126,8 +139,7 @@ export const wrapText = (text, width) => {
                 // Space exceeded: If we already have content on the line, flush it first
                 if (currentLine.trim().length > 0) {
                     finalLines.push(currentLine.trimEnd());
-                    const cappedIndent = indent.substring(0, Math.min(indent.length, 8));
-                    currentLine = cappedIndent;
+                    currentLine = continuationIndent;
                     currentVisibleLength = getVisibleLength(currentLine);
                 }
 
@@ -137,8 +149,7 @@ export const wrapText = (text, width) => {
                 if (getVisibleLength(remainingToken) > availableWidth) {
                     const { head, tail } = sliceAnsiAware(remainingToken, availableWidth);
                     finalLines.push((currentLine + head).trimEnd());
-                    const cappedIndent = indent.substring(0, Math.min(indent.length, 8));
-                    currentLine = cappedIndent;
+                    currentLine = continuationIndent;
                     currentVisibleLength = getVisibleLength(currentLine);
                     remainingToken = tail;
                 } else {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import fs from 'fs';
 import { Box, Text } from 'ink';
 import { TerminalBox } from './TerminalBox.jsx';
-import { wrapText, cleanSignals, parseLineInfo, getSimilarity, alignChangeGroup, flattenString, isInsideBacktick } from '../utils/text.js';
+import { wrapText, getContinuationIndent, cleanSignals, parseLineInfo, getSimilarity, alignChangeGroup, flattenString, isInsideBacktick } from '../utils/text.js';
 import { emojiSpace, getFluxLogo } from '../utils/terminal.js';
 import { diffWordsWithSpace } from 'diff';
 import { isAbsolute } from 'path';
@@ -687,17 +687,17 @@ const DiffLine = React.memo(({ line, pairContent, parentText, columns = 80, exte
 
         const leadingSpaceMatch = content.match(/^(\s*)/);
         const indent = leadingSpaceMatch ? leadingSpaceMatch[1] : '';
-        const cappedIndent = indent.substring(0, Math.min(indent.length, 8));
+        const continuationIndent = getContinuationIndent(indent, maxLen);
 
         const lineSpans = wrappedLines.map((wl, lineIdx) => {
             const spans = [];
             let lineTextToMatch = wl;
 
-            if (lineIdx > 0 && cappedIndent && wl.startsWith(cappedIndent)) {
+            if (lineIdx > 0 && continuationIndent && wl.startsWith(continuationIndent)) {
                 const currentAvail = validWords[wordIdx] ? validWords[wordIdx].text.substring(charIdx) : '';
-                if (!currentAvail.startsWith(cappedIndent)) {
-                    spans.push({ text: cappedIndent, isHighlight: false });
-                    lineTextToMatch = wl.substring(cappedIndent.length);
+                if (!currentAvail.startsWith(continuationIndent)) {
+                    spans.push({ text: continuationIndent, isHighlight: false });
+                    lineTextToMatch = wl.substring(continuationIndent.length);
                 }
             }
 
