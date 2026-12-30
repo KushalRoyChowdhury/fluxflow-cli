@@ -403,6 +403,7 @@ const parseAgentText = (text) => {
         let inString = null;
         let endIdx = -1;
         let closingParenIdx = -1;
+        let nextToolIdx = -1;
 
         for (let i = startIdx; i < text.length; i++) {
             const char = text[i];
@@ -419,6 +420,12 @@ const parseAgentText = (text) => {
                     }
                 }
             } else {
+                // If a new unescaped tool/action invocation starts before this one closed, bound the repair segment here
+                if (i > startIdx && (char === '[' || char === '<') && (text.startsWith('[action:', i) || text.startsWith('[tool:', i) || text.startsWith('<action:', i) || text.startsWith('<tool:', i))) {
+                    nextToolIdx = i;
+                    break;
+                }
+
                 if (char === '"' || char === "'" || char === '`') {
                     inString = char;
                 } else if (char === '(') {
@@ -440,7 +447,8 @@ const parseAgentText = (text) => {
 
         // Repair logic if tool call wasn't properly closed with )]
         if (endIdx === -1 && !inString) {
-            let lastNonWsIdx = text.length - 1;
+            const segmentEnd = nextToolIdx !== -1 ? nextToolIdx : text.length;
+            let lastNonWsIdx = segmentEnd - 1;
             while (lastNonWsIdx > startIdx && /\s/.test(text[lastNonWsIdx])) {
                 lastNonWsIdx--;
             }

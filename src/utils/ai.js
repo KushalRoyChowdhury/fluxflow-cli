@@ -1550,6 +1550,7 @@ export const detectToolCalls = (text, { isStreaming = false } = {}) => {
         let inString = null;
         let endIdx = -1;
         let closingParenIdx = -1;
+        let nextToolIdx = -1;
 
         for (let i = startIdx; i < scanText.length; i++) {
             const char = scanText[i];
@@ -1567,7 +1568,8 @@ export const detectToolCalls = (text, { isStreaming = false } = {}) => {
                 }
             } else {
                 // If we encounter a new unescaped tool/action invocation prefix before this one closed, abort this broken one
-                if (i > startIdx && (scanText.substring(i).startsWith('[action:') || scanText.substring(i).startsWith('[tool:') || scanText.substring(i).startsWith('<action:') || scanText.substring(i).startsWith('<tool:'))) {
+                if (i > startIdx && (char === '[' || char === '<') && (scanText.startsWith('[action:', i) || scanText.startsWith('[tool:', i) || scanText.startsWith('<action:', i) || scanText.startsWith('<tool:', i))) {
+                    nextToolIdx = i;
                     break;
                 }
 
@@ -1594,9 +1596,10 @@ export const detectToolCalls = (text, { isStreaming = false } = {}) => {
             }
         }
 
-        // Repair logic if tool call wasn't properly closed with )] (only after streaming completes)
-        if (!isStreaming && endIdx === -1 && !inString) {
-            let lastNonWsIdx = scanText.length - 1;
+        // Repair logic if tool call wasn't properly closed with )] (after streaming completes, or once the next tool call starts)
+        if ((!isStreaming || nextToolIdx !== -1) && endIdx === -1 && !inString) {
+            const segmentEnd = nextToolIdx !== -1 ? nextToolIdx : scanText.length;
+            let lastNonWsIdx = segmentEnd - 1;
             while (lastNonWsIdx > startIdx && /\s/.test(scanText[lastNonWsIdx])) {
                 lastNonWsIdx--;
             }
@@ -3856,6 +3859,7 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             lastGoogleFlushTime = Date.now();
                         }
                     };
+                    let executePendingTools = null;
                     let isFirstChunk = true;
 
                     let toolCallBuffer = '';
@@ -4574,10 +4578,12 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             }
 
                             // [REAL-TIME TOOL EXECUTION]
-                            // Only strip leading thoughts if response starts with thinking, keeping tool arguments 100% intact
-                            const toolActionableText = stripLeadingThinking(turnText);
-                            const allToolsFound = detectToolCalls(toolActionableText, { isStreaming: true });
-                            while (allToolsFound.length > toolCallPointer) {
+                            if (!executePendingTools) {
+                                executePendingTools = async function* ({ isStreaming = true } = {}) {
+                                    // Only strip leading thoughts if response starts with thinking, keeping tool arguments 100% intact
+                                    const toolActionableText = stripLeadingThinking(turnText);
+                                    const allToolsFound = detectToolCalls(toolActionableText, { isStreaming });
+                                    while (allToolsFound.length > toolCallPointer) {
                                 // [ORDER PROTECTION] - Flush any pending Google text BEFORE tool execution
                                 // This ensures the tool call text reaches the frontend before the tool result packet.
                                 yield* flushGoogleBuffer();
@@ -5833,7 +5839,10 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                 if (normToolName === 'memory' && !result.startsWith('ERROR:')) yield { type: 'memory_updated' };
 
                                 toolCallPointer++;
+                                    }
+                                };
                             }
+                            yield* executePendingTools({ isStreaming: true });
                             if (aiProvider === 'Google' && pendingGoogleText && (Date.now() - lastGoogleFlushTime >= 150)) {
                                 yield* flushGoogleBuffer();
                                 const msgs = getBufferedMessages(pendingGoogleText);
@@ -5921,11 +5930,19 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                             } else if (trimmedEnd.endsWith(']') && !trimmedEnd.endsWith(')]')) {
                                 repaired = trimmedEnd.slice(0, -1) + ')]' + trailingWs;
                             }
+                            if (repaired !== leftover && turnText.endsWith(leftover)) {
+                                turnText = turnText.slice(0, -leftover.length) + repaired;
+                            }
                             yield { type: 'text', content: repaired };
+                            detectedAnyToolCalls = true;
                         }
                     }
 
                     yield* flushGoogleBuffer();
+
+                    if (!TERMINATION_SIGNAL && executePendingTools) {
+                        yield* executePendingTools({ isStreaming: false });
+                    }
 
                     if (TERMINATION_SIGNAL) break;
 
