@@ -1,6 +1,14 @@
 export const changelogData_v = {
+    "6.15.0": {
+        "note": "DECEMBER 31. Happy New year everyone",
+        "added": [
+            "Added auto tool syntax repair support parallel calling."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "6.14.0": {
-        "note": "DECEMBER 29",
+        "note": "DECEMBER 30",
         "added": [
             "Added security (HITL) support in SubAgents."
         ],
