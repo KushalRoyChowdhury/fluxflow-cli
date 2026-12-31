@@ -1,6 +1,15 @@
 export const changelogData_v = {
+    "6.16.0": {
+        "note": "JANUARY 01. Happy New year everyone",
+        "added": [
+            "Added new tool `SemanticSeatch` with local embedding model (embeddinggemma2) for more richer understanding of a project to Agent.",
+            "Added new slash command `/index` as opt-in for workspace indexing."
+        ],
+        "changed": [],
+        "fixes": []
+    },
     "6.15.0": {
-        "note": "DECEMBER 31. Happy New year everyone",
+        "note": "DECEMBER 31",
         "added": [
             "Added auto tool syntax repair support parallel calling."
         ],
