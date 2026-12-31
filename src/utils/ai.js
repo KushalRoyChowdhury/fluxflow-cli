@@ -28,6 +28,7 @@ import { getMappedThinkingLevel } from '../data/thinking_config.js';
 import { getProviderAPIKey } from './secrets.js';
 import { resolveBaseUrl as resolveKeyBaseUrl } from './secrets_v2.js';
 import { getThemeColors } from './theme.js';
+import { isWorkspaceIndexed } from '../semantic-search/embed_state.js';
 
 import { RevertManager } from './revert.js';
 import { AdvanceRevertManager } from './advanceRevert.js';
@@ -6504,7 +6505,7 @@ ${isAsync ? `- AskMain(question). Ask parent for clarification/decision` : ''}
 #### Workspace
 - ReadFile(path, startLine?, endLine?)
 - ReadFolder(path, recurse?=1..3)
-- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
+- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read${isWorkspaceIndexed(process.cwd()) ? `\n- SemanticSearch(query, limit=2..8, confidence=0.2..0.7)` : ''}
 - PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks, indentation & escape sequences. replaceAll replaces every search match'}
 - WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
 - ${subRunSignature}. ${subRunDesc}`.trim();
