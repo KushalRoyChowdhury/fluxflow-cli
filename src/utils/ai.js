@@ -4778,6 +4778,9 @@ export const getAIStream = async function* (modelName, history, settings, steeri
                                     label = `✔  ${randomVibe} → ${formatTime(sec)}`;
                                 } else if (normToolName === 'Answer' || normToolName === 'answer') {
                                     label = '✔  Resolved Sub-Agent Query';
+                                } else if (normToolName.toLowerCase() === 'semanticsearch' || normToolName.toLowerCase() === 'semantic_search') {
+                                    const q = parseArgs(toolCall.args, ['query', 'limit', 'confidence']).query || '';
+                                    label = `${q ? '✔' : '✘'}  Searched: ${q || 'No Query'}`;
                                 }
                                 else if (normToolName === 'exec_command' || normToolName === 'ask') {
                                     label = '';

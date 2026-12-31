@@ -90,7 +90,7 @@ export const getPreferredWindowsShell = (preferBash = false) => {
 let _cachedAdvanceRollback = null;
 
 
-export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanceRollback = false, enableSubAgents = true, autoExec, disableTodo = false, preferBash = true) => {
+export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanceRollback = false, enableSubAgents = true, autoExec, disableTodo = false, preferBash = true, isSemanticIndexed = false) => {
     if (_cachedAdvanceRollback === null) {
         _cachedAdvanceRollback = advanceRollback;
     }
@@ -117,7 +117,7 @@ export const TOOL_PROTOCOL = (mode, osDetected, isMultiModal, aiProvider, advanc
     const fluxTools = `#### Workspace (path = relative; first argument; separator: '/')
 - ReadFile(path, startLine?, endLine?)
 - ReadFolder(path, recurse?=1..3)
-- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read
+- CodeSearch(keyword="regex OR word", path="file/glob, include;!exclude"). Need text or large file? CodeSearch > Large Read${isSemanticIndexed ? `\n- SemanticSearch(query, limit=2..8, confidence=0.2..0.7)` : ''}
 - PatchFile(path, ${lineAnchorOnly ? '' : 'replaceAll?=bool, '}searchContent1=${lineAnchorOnly ? '"^int..int$"' : '"string match OR line anchor"'}, newContent1, ...max15). ALWAYS batch upto 20 searchContent/newContent pairs in ONE PatchFile call for same file edits. ${lineAnchorOnly ? 'Line Anchor search only. Edits in same batch are drift proof' : 'Line Anchor: ^int..int$ syntax, must for large blocks, indentation & escape sequences. replaceAll replaces every search match'}
 - WriteFile(path, content). Creates/Overwrites. Exists? PatchFile > WriteFile
 - ${runSignature}. ${runDesc}${!disableTodo ? `\n- Goal(method="create/append/get", tasks=string[], markDone=string[]). Multi step? Create first. get + markDone completes` : ''}

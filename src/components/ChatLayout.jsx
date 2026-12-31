@@ -1292,6 +1292,7 @@ export const MessageItem = React.memo(({ msg, showFullThinking, columns = 80, ai
             { cmd: '/save', desc: 'Force save current chat' },
             { cmd: '/btw', desc: 'Send raw inquiry mid-turn' },
             { cmd: '/files', desc: 'List loaded instruction and skill files' },
+            { cmd: '/index', desc: 'Index workspace for local semantic search' },
             { cmd: '/target', desc: 'Show current provider and model' },
             { cmd: '/kill', desc: 'Kill a process by PID or list active processes' },
             { cmd: '/display', desc: 'Select Active Display (Computer Use)' },

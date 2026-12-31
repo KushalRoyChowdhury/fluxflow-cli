@@ -10,6 +10,7 @@ import { MEMORIES_FILE, LOGS_DIR, FLUXFLOW_DIR } from './paths.js';
 import { loadSettings } from './settings.js';
 import { createAboutSkill } from './about_skill.js';
 import { isBridgeConnected } from './editor.js';
+import { isWorkspaceIndexed } from '../semantic-search/embed_state.js';
 
 let securityPolicyContent = '';
 try {
@@ -764,7 +765,7 @@ ${!keepReasoningContext ? `${thinkingLevel.toLowerCase() === 'max' || rawReasoni
 ${includeGuidance && thinkingLevel.toLowerCase() !== 'max' && rawReasoning !== 'true' ? `\n## REASONING GUIDANCE
 ${((aiProvider === 'Mistral' || (aiProvider === 'Google' && !isGemini))) || forcedReasoning ? `${thinkingConfig.trimEnd()}\n${forcedReasoning || (thinkingLevel !== 'Fast' && (((aiProvider === 'Mistral' && thinkingLevel === 'Low') && !isGemini) || (thinkingLevel !== 'High' && !isGemini))) ? `#### Critical Thinking Policy
 Use <thoughts>...</thoughts> for reasoning before responding any queries` : ''}\n` : `${thinkingConfig.trimEnd()}`}\n` : ''}
-${TOOL_PROTOCOL(mode, osDetected, isMultiModal, aiProvider, systemSettings?.advanceRollback, systemSettings?.subAgents !== false, !!systemSettings?.autoExec, !!systemSettings?.disableTodo, systemSettings?.preferBash !== false)}${isMemoryEnabled && false ? `\n\n## MEMORY RULES
+${TOOL_PROTOCOL(mode, osDetected, isMultiModal, aiProvider, systemSettings?.advanceRollback, systemSettings?.subAgents !== false, !!systemSettings?.autoExec, !!systemSettings?.disableTodo, systemSettings?.preferBash !== false, isWorkspaceIndexed(process.cwd()))}${isMemoryEnabled && false ? `\n\n## MEMORY RULES
 - Subtly Personalize with relevent contextual memories. Auto Saves` : ''}${(mode.toLowerCase().includes('cu') || securityPolicyContent || accessControlNote.trim().length > 0) ? `\n\n## SECURITY POLICY${mode.toLowerCase().includes('cu') ? '\n- Dont operate on ANY confidential/logins/captcha screens if not local dev server → Tell user to complete it' : ''}${securityPolicyContent ? `\n${securityPolicyContent}` : ''}${accessControlNote.trim().length > 0 ? `\n${accessControlNote}` : ''}` : ''}${(globalSkillsPrompt.length > 0 || localSkillsPrompt.length > 0) && mode.toLowerCase().includes('flux') ? '\n\n* Read relevant skills before tasks, scope: global/project. Use ReadFile with path #skills/scope?/skillName. In-skill references: path #skills/scope?/skillName/folder/file' : ''}${ideConnected ? '\n* Reference files as file:start..end' : ''}
 </system>
 

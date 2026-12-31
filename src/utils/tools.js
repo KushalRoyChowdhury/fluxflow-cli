@@ -15,6 +15,7 @@ const loadAskUser = () => import('../tools/ask_user.js').then(m => m.ask_user);
 const loadWritePdf = () => import('../tools/write_pdf.js').then(m => m.write_pdf);
 const loadWriteDocx = () => import('../tools/write_docx.js').then(m => m.write_docx);
 const loadSearchKeyword = () => import('../tools/search_keyword.js').then(m => m.search_keyword);
+const loadSemanticSearch = () => import('../tools/semantic_search.js').then(m => m.semantic_search);
 const loadGenerateImage = () => import('../tools/generate_image.js').then(m => m.generate_image);
 const loadSaveSummary = () => import('../tools/saveSummary.js').then(m => m.saveSummary);
 const loadAddMemScore = () => import('../tools/addMemScore.js').then(m => m.addMemScore);
@@ -113,6 +114,9 @@ const TOOL_MAP = {
     SearchKeyword: loadSearchKeyword,
     CodeSearch: loadSearchKeyword,
     code_search: loadSearchKeyword,
+    SemanticSearch: loadSemanticSearch,
+    semantic_search: loadSemanticSearch,
+    semanticsearch: loadSemanticSearch,
     Memory: loadMemory,
     Chat: loadChat,
     GenerateImage: loadGenerateImage,
@@ -160,6 +164,8 @@ export const ALIAS_MAP = {
     'find': 'FindFile',
     'findfile': 'FindFile',
     'searchkeyword': 'CodeSearch',
+    'semantic': 'SemanticSearch',
+    'semanticsearch': 'SemanticSearch',
     'folder': 'ReadFolder',
     'ls': 'ReadFolder',
     'dir': 'ReadFolder',
@@ -228,7 +234,7 @@ export const dispatchTool = async (toolName, args, context = {}) => {
     if (!loader) {
         // Canonical PascalCase names as exposed to the model in the system prompt
         const CANONICAL_TOOLS = [
-            'ReadFile', 'ReadFolder', 'FindFile', 'PatchFile', 'WriteFile', 'CodeSearch', 'Run', 'Goal',
+            'ReadFile', 'ReadFolder', 'FindFile', 'PatchFile', 'WriteFile', 'CodeSearch', 'SemanticSearch', 'Run', 'Goal',
             'AskUser', 'WebSearch', 'WebScrape', 'WritePDF', 'WriteDoc',
             'Click', 'Drag', 'Scroll', 'KeyboardTyping', 'KeyPress', 'RecaptureScreen', 'Wait',
             'Invoke', 'InvokeSync', 'Await', 'GetProgress', 'Steer', 'Cancel', 'EmergencyRollback', 'Chat', 'Memory'

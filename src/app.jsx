@@ -1848,6 +1848,43 @@ export default function App({ args = [] }) {
 
     const [isSpinnerActive, setIsSpinnerActive] = useState(true);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [isIndexing, setIsIndexing] = useState(false);
+    const [indexingStatus, setIndexingStatus] = useState('');
+
+    // Verify LanceDB & run background semantic sync when workspace flag is true in encrypted embed.json
+    useEffect(() => {
+        if (isInitializing) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const { isWorkspaceIndexed, setWorkspaceIndexed } = await import('./semantic-search/embed_state.js');
+                if (cancelled || !isWorkspaceIndexed(process.cwd())) return;
+
+                const { verifyDb, syncRepo } = await import('./semantic-search/index.js');
+                const check = await verifyDb(process.cwd());
+                if (cancelled) return;
+
+                if (!check.ok) {
+                    setWorkspaceIndexed(process.cwd(), false);
+                    setMessages(prev => {
+                        setCompletedIndex(prev.length + 1);
+                        return [...prev, {
+                            id: 'semantic-db-err-' + Date.now(),
+                            role: 'system',
+                            text: `✦ SEMANTIC INDEX ERROR\n⠀⠀\x1b[2m└─\x1b[22m Local semantic DB failed verification (${check.error}). SemanticSearch disabled — run /index to rebuild.\n⠀`,
+                            isMeta: true,
+                        }];
+                    });
+                    return;
+                }
+
+                await syncRepo(process.cwd());
+            } catch {
+                // Quiet background sync — never interrupt user session
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [isInitializing]);
 
     // [IDLE SUBAGENT WAKE SYSTEM] — When the main agent is idle (no active turn, no queued
     // prompt) and a background subagent finishes or asks a question, the nudge added via
@@ -3235,6 +3272,7 @@ export default function App({ args = [] }) {
         { cmd: '/save', desc: 'Force save current chat', keyword: 'persist flush write store checkpoint backup disk sync session' },
         { cmd: '/btw', desc: 'Ask a question without intefering with ongoing tasks', keyword: 'aside side quick ephemeral parallel background query interrupt' },
         { cmd: '/files', desc: 'List loaded instruction and skill files', keyword: 'context prompt markdown md fluxflow rules docs active' },
+        { cmd: '/index', desc: 'Index workspace for local semantic search', keyword: 'semantic search embed lancedb vector index' },
         { cmd: '/target', desc: 'Show current provider and model', keyword: 'active status info endpoint llm config check inspect' },
         { cmd: '/kill', desc: 'Kill a process by PID', keyword: 'stop terminate end abort background task tree id', subs: (() => { let seenChrome = false; return processList.filter(p => { if ((p.name || '').toLowerCase() === 'chrome.exe') { if (seenChrome) return false; seenChrome = true; } return true; }).map(p => { const pName = (p.name || '').toLowerCase(); let rightSide; if (p.isRoot) { rightSide = 'FluxFlow'; } else if ((p.url && (p.url.includes(':52991') || p.url.includes(':52145') || p.url.includes(':52140') || p.url.includes(':52150'))) || (p.cmd && p.cmd.includes('usage-daemon-worker')) || pName.includes('snoretoast') || pName === 'chrome.exe') { rightSide = 'Internal'; } else { rightSide = p.url || p.name; } return { cmd: String(p.pid), display: `PID: ${p.pid}`, rightDesc: rightSide, desc: rightSide }; }); })() },
         { cmd: '/display', desc: 'Select Active Display (Computer Use)', keyword: 'monitor screen primary secondary multi gui resolution switch', subs: [{ cmd: 'primary', desc: 'Primary Display (Display 1)' }, { cmd: 'secondary', desc: 'Secondary Display (Display 2)' }] },
@@ -3392,6 +3430,10 @@ export default function App({ args = [] }) {
         }
 
 
+
+        if (isIndexing) {
+            return;
+        }
 
         if (isProcessing) {
             // STEERING HINT ENGINE
@@ -3621,6 +3663,54 @@ export default function App({ args = [] }) {
                     };
 
                     moveFiles();
+                    break;
+                }
+
+                case '/index': {
+                    if (isIndexing) break;
+                    setIsIndexing(true);
+                    setIndexingStatus('Initializing EmbeddingGemma 2 & scanning workspace...');
+
+                    const appendFinalIndexMsg = (detail) => {
+                        setMessages(prev => {
+                            const updated = [...prev, {
+                                id: 'semantic-index-' + Date.now(),
+                                role: 'system',
+                                text: `✦ SEMANTIC INDEXING\n⠀⠀\x1b[2m└─\x1b[22m ${detail}\n⠀`,
+                                isMeta: true,
+                            }];
+                            setCompletedIndex(updated.length);
+                            return updated;
+                        });
+                    };
+
+                    (async () => {
+                        try {
+                            const { indexRepoStream } = await import('./semantic-search/index.js');
+                            let lastPct = '';
+                            for await (const event of indexRepoStream(process.cwd())) {
+                                if (event.type === 'model_download') {
+                                    if (event.progress !== lastPct) {
+                                        lastPct = event.progress;
+                                        setIndexingStatus(`Downloading ${event.file}: ${event.progress}%`);
+                                    }
+                                } else if (event.type === 'start') {
+                                    setIndexingStatus(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
+                                } else if (event.type === 'chunk') {
+                                    setIndexingStatus(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
+                                } else if (event.type === 'complete') {
+                                    appendFinalIndexMsg(
+                                        `Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files). SemanticSearch is now active for this workspace.`
+                                    );
+                                }
+                            }
+                        } catch (err) {
+                            appendFinalIndexMsg(`Failed: ${err?.message || String(err)}`);
+                        } finally {
+                            setIndexingStatus('');
+                            setIsIndexing(false);
+                        }
+                    })();
                     break;
                 }
 
@@ -8955,7 +9045,7 @@ export default function App({ args = [] }) {
                                 <Box flexDirection="column" width="100%">
                                     <Box flexDirection="row" width="100%" paddingY={0}>
                                         <Box flexShrink={0} width={4}>
-                                            <Text color={colors.inputPrompt} bold>{(isProcessing || isCompressing) ? "✦  " : " ❯  "}</Text>
+                                            <Text color={colors.inputPrompt} bold>{(isProcessing || isCompressing || isIndexing) ? "✦  " : " ❯  "}</Text>
                                         </Box>
                                         <Box flexGrow={1}>
                                             <Box flexGrow={1} position="relative">
@@ -8970,7 +9060,7 @@ export default function App({ args = [] }) {
                                                         ) : escPressCount === 1 ? (
                                                             <Text color={colors.inputPrompt} bold>  Press ESC again to {input.length > 0 ? 'clear input' : 'revert codebase to checkpoint'}...</Text>
                                                         ) : (
-                                                            <Text color={colors.inputPlaceholder}>{escPressed ? "  Press ESC again to cancel the request." : isCompressing ? "  Compacting session history, please wait..." : !isProcessing ? (messages.filter(m => m.role === 'user').length === 0 ? `  Send message, @file or /cmd (${terminalEnv.shortcut} for newline)` : "  Ask Follow-ups") : "  Enter a prompt to steer the agent."}</Text>
+                                                            <Text color={colors.inputPlaceholder}>{escPressed ? "  Press ESC again to cancel the request." : isIndexing ? `  ${indexingStatus || 'Indexing workspace for semantic search, please wait (Ctrl+C to pause)...'}` : isCompressing ? "  Compacting session history, please wait..." : !isProcessing ? (messages.filter(m => m.role === 'user').length === 0 ? `  Send message, @file or /cmd (${terminalEnv.shortcut} for newline)` : "  Ask Follow-ups") : "  Enter a prompt to steer the agent."}</Text>
                                                         )}
                                                     </Box>
                                                 )}
@@ -8978,8 +9068,8 @@ export default function App({ args = [] }) {
                                                     key={`input-${inputKey}`}
                                                     theme={systemSettings.theme}
                                                     onPasteStateChange={setHasPasteBlock}
-                                                    focus={!isTerminalFocused && !isCompressing}
-                                                    showCursor={isAppFocused && !isCompressing}
+                                                    focus={!isTerminalFocused && !isCompressing && !isIndexing}
+                                                    showCursor={isAppFocused && !isCompressing && !isIndexing}
                                                     cursorColor={colors.inputText}
                                                     lastFocusEventTime={lastFocusEventTime.current}
                                                     value={input}
@@ -8997,7 +9087,7 @@ export default function App({ args = [] }) {
                                                             setHistoryCursor(-1);
                                                         }
                                                     }}
-                                                    historyEnabled={activeView === 'chat' && !isCompressing && (suggestions.length === 0 || historyCursor !== -1)}
+                                                    historyEnabled={activeView === 'chat' && !isCompressing && !isIndexing && (suggestions.length === 0 || historyCursor !== -1)}
                                                     isBrowsingHistory={historyCursor !== -1}
                                                     onHistoryPrev={() => {
                                                         const h = promptHistoryRef.current;
