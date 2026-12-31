@@ -168,7 +168,7 @@ function collectAstChunks(rootNode, allLines) {
     function visit(node) {
         const type = node.type;
 
-        if (type === 'function_declaration' || type === 'function_definition') {
+        if (type === 'function_declaration' || type === 'function_definition' || type === 'generator_function_declaration') {
             rawRanges.push({
                 symbol: getChildName(node),
                 type: 'function',
@@ -272,12 +272,13 @@ export async function chunkFile(filePath, sourceCode = null) {
     if (!content || !content.trim()) return [];
 
     const allLines = content.split(/\r?\n/);
-    const ext = path.extname(filePath).slice(1).toLowerCase();
+    const rawExt = path.extname(filePath).slice(1).toLowerCase();
+    const ext = rawExt === 'mjs' || rawExt === 'cjs' ? 'js' : rawExt;
 
     try {
+        const Parser = await ensureParserInitialized();
         const lang = await getLanguageForExtension(ext);
         if (lang) {
-            const Parser = await ensureParserInitialized();
             const parser = new Parser();
             parser.setLanguage(lang);
             const tree = parser.parse(content);

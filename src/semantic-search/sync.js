@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'path';
 import fs from 'fs-extra';
 import fg from 'fast-glob';
+import { minimatch } from 'minimatch';
 import { chunkFile } from './chunker.js';
 import { embedDocuments, ensureModelReady } from './embedder.js';
 import { getStore, escapeSqlString } from './store.js';
@@ -43,6 +44,16 @@ async function loadGitignorePatterns(rootDir) {
         }
     }
     return patterns;
+}
+
+/**
+ * Returns a predicate `(relPosixPath) => boolean` that checks `.gitignore` rules.
+ * @param {string} [rootDir]
+ */
+export async function createGitignoreMatcher(rootDir = process.cwd()) {
+    const patterns = await loadGitignorePatterns(rootDir);
+    if (patterns.length === 0) return () => false;
+    return (relPath) => patterns.some((p) => minimatch(relPath, p, { dot: true }));
 }
 
 /**
@@ -273,6 +284,7 @@ export async function* indexRepoStream(
         indexDirName = null,
         extensions = DEFAULT_EXTENSIONS,
         dims = 768,
+        force = false,
     } = {}
 ) {
     const absRoot = path.resolve(rootDir);
@@ -282,7 +294,13 @@ export async function* indexRepoStream(
     const store = getStore(absRoot, indexDirName);
 
     let manifest = {};
-    if (await fs.pathExists(manifestPath)) {
+    if (force) {
+        setWorkspaceIndexed(absRoot, false);
+        await store.deleteWhere('id IS NOT NULL');
+        if (await fs.pathExists(manifestPath)) {
+            await fs.remove(manifestPath);
+        }
+    } else if (await fs.pathExists(manifestPath)) {
         try {
             manifest = await fs.readJson(manifestPath);
         } catch {

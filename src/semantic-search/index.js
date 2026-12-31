@@ -1,5 +1,5 @@
 import { getStore, verifyDb } from './store.js';
-import { syncRepo, syncFile, removeFile, indexRepoStream } from './sync.js';
+import { syncRepo, syncFile, removeFile, indexRepoStream, createGitignoreMatcher } from './sync.js';
 import { query } from './search.js';
 import { isWorkspaceIndexed, setWorkspaceIndexed, getWorkspaceIndexDir } from './embed_state.js';
 
@@ -27,6 +27,7 @@ export {
     syncFile,
     removeFile,
     indexRepoStream,
+    createGitignoreMatcher,
     query,
     verifyDb,
     isWorkspaceIndexed,

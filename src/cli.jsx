@@ -110,12 +110,60 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
     // Check CLI-only commands before starting application
     const args = process.argv.slice(2);
 
+    // Expand Unix-style short-flag clusters (e.g. -if, -pc, -ni)
+    for (let i = 0; i < args.length; i++) {
+        if (/^-[pcRnPif]{2,}$/.test(args[i])) {
+            args.splice(i, 1, ...args[i].slice(1).split('').map(c => `-${c}`));
+            i--;
+        }
+    }
+
     const isHelpCommands = args.includes('--help') && args[args.indexOf('--help') + 1] === 'commands';
     const isHelp = args.includes('--help') && !isHelpCommands;
     const isVersion = args.includes('--version') || args.includes('-v');
     const isUpdate = args[0] === '--update';
     const isExport = args[0] === '--export';
     const isUsage = args[0] === '--usage' || args.includes('--usage') || args[0] === '--budget' || args.includes('--budget');
+    const isIndexCli = args.includes('--index') || args.includes('-i');
+
+    if (isIndexCli) {
+        const isForce = args.includes('--force') || args.includes('-f');
+        const { indexRepoStream } = await import('./semantic-search/index.js');
+        let activeCategory = null;
+        let lastLine = '';
+
+        const writeLine = (category, text) => {
+            if (activeCategory && activeCategory !== category) {
+                process.stdout.write('\n');
+            }
+            activeCategory = category;
+            if (text !== lastLine) {
+                lastLine = text;
+                process.stdout.write(`\r\x1b[K${text}`);
+            }
+        };
+
+        try {
+            process.stdout.write('\n✦ Semantic Indexing\n');
+            for await (const event of indexRepoStream(process.cwd(), { force: isForce })) {
+                if (event.type === 'model_download') {
+                    writeLine(`dl:${event.file}`, `Downloading ${event.file}: ${event.progress}%`);
+                } else if (event.type === 'start') {
+                    writeLine('scan', `Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
+                } else if (event.type === 'chunk') {
+                    writeLine('embed', `Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
+                } else if (event.type === 'complete') {
+                    if (activeCategory) process.stdout.write('\n');
+                    process.stdout.write(`✔ Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files).\n\n`);
+                }
+            }
+            process.exit(0);
+        } catch (err) {
+            if (activeCategory) process.stdout.write('\n');
+            console.error(`✘ Semantic indexing failed: ${err?.message || String(err)}\n`);
+            process.exit(1);
+        }
+    }
 
     if (isUsage) {
         const { openUsageDashboard } = await import('./utils/usageServer.js');
@@ -458,14 +506,6 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
 
     // 3.5 ONE-SHOT PROMPT: -p/--prompt or --commit_8f4a2b9c -> non-TUI, custom system instruction, no loop
     // Added standard --commit to support direct terminal commit generation without IDE lockout with 4bit hash
-    // Unix-style clusters for p/c/R/n/P: -pc == -p -c, -cp == -c -p, -cR == -c -R, -Rc == -R -c, -cn == -c -n, -Pn == -P -n.
-    // -r (--run) takes a command argument and is not clustered.
-    for (let i = 0; i < args.length; i++) {
-        if (/^-[pcRnP]{2,}$/.test(args[i])) {
-            args.splice(i, 1, ...args[i].slice(1).split('').map(c => `-${c}`));
-            i--;
-        }
-    }
     const persistIdx = args.findIndex(a => a === '-P' || a === '--persist');
     let persistHours = null;
     let persistArgIdx = -1;
@@ -490,7 +530,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
             ? args.slice(promptIdx + 1).filter((a, idx) => {
                 const absIdx = promptIdx + 1 + idx;
                 if (absIdx === persistArgIdx) return false;
-                return a !== '-n' && a !== '--new' && a !== '-c' && a !== '--commit' && a !== '--commit_8f4a2b9c' && a !== '-R' && a !== '--review' && a !== '-P' && a !== '--persist';
+                return a !== '-n' && a !== '--new' && a !== '-c' && a !== '--commit' && a !== '--commit_8f4a2b9c' && a !== '-R' && a !== '--review' && a !== '-P' && a !== '--persist' && a !== '-i' && a !== '--index';
             })
             : [];
         let promptText = postPromptArgs[0];
@@ -785,7 +825,7 @@ Context:
     // 6. PLAYGROUND: pin CWD before first render so StatusBar shows the right path immediately
     if (args.includes('--playground')) {
         const originalCwd = process.cwd();
-        process.argv.push('--original-cwd', originalCwd);
+        args.push('--original-cwd', originalCwd);
         const { DATA_DIR } = await import('./utils/paths.js');
         const pathMod = await import('path');
         const fsMod = await import('fs-extra');
@@ -793,5 +833,5 @@ Context:
         try { fsMod.default.ensureDirSync(playgroundDir); process.chdir(playgroundDir); } catch (e) { /* ignore */ }
     }
 
-    render(<App args={process.argv.slice(2)} />, { exitOnCtrlC: false });
+    render(<App args={args} />, { exitOnCtrlC: false });
 }

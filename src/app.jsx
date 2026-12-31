@@ -1212,6 +1212,8 @@ export default function App({ args = [] }) {
                     parsed.autoDel = del;
                 }
                 i++;
+            } else if (arg === '--index' || arg === '-i') {
+                parsed.index = true;
             } else if (arg === '--auto-exec' && args[i + 1]) {
                 parsed.autoExec = args[i + 1].toLowerCase();
                 i++;
@@ -1850,17 +1852,38 @@ export default function App({ args = [] }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const [isIndexing, setIsIndexing] = useState(false);
     const [indexingStatus, setIndexingStatus] = useState('');
+    const [indexEpoch, setIndexEpoch] = useState(0);
+    const isIndexingRef = useRef(false);
+    useEffect(() => {
+        isIndexingRef.current = isIndexing;
+    }, [isIndexing]);
 
-    // Verify LanceDB & run background semantic sync when workspace flag is true in encrypted embed.json
+    // Verify LanceDB, run background semantic sync, and watch for file changes (60s debounce)
     useEffect(() => {
         if (isInitializing) return;
         let cancelled = false;
+        let watcher = null;
+        let debounceTimer = null;
+
+        const IGNORED_WATCH_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.semantic-index', 'coverage']);
+        const CODE_EXT_RE = /\.(js|jsx|mjs|cjs|ts|tsx|py)$/i;
+
         (async () => {
             try {
                 const { isWorkspaceIndexed, setWorkspaceIndexed } = await import('./semantic-search/embed_state.js');
-                if (cancelled || !isWorkspaceIndexed(process.cwd())) return;
+                const { verifyDb, syncRepo, indexRepoStream, createGitignoreMatcher } = await import('./semantic-search/index.js');
 
-                const { verifyDb, syncRepo } = await import('./semantic-search/index.js');
+                if (!isWorkspaceIndexed(process.cwd())) {
+                    if (parsedArgs.index && !cancelled) {
+                        // CLI --index / -i: index quietly in background without locking input
+                        for await (const _ev of indexRepoStream(process.cwd())) {
+                            if (cancelled) break;
+                        }
+                        if (!cancelled) setIndexEpoch(e => e + 1);
+                    }
+                    return;
+                }
+
                 const check = await verifyDb(process.cwd());
                 if (cancelled) return;
 
@@ -1879,12 +1902,44 @@ export default function App({ args = [] }) {
                 }
 
                 await syncRepo(process.cwd());
+                if (cancelled) return;
+
+                const isGitignored = await createGitignoreMatcher(process.cwd());
+                if (cancelled) return;
+
+                // Debounced 60s file-change watcher for automatic background sync
+                try {
+                    watcher = fs.watch(process.cwd(), { recursive: true }, (_eventType, filename) => {
+                        if (cancelled || !filename) return;
+                        const norm = String(filename).replace(/\\/g, '/');
+                        const parts = norm.split('/');
+                        if (parts.some(p => IGNORED_WATCH_DIRS.has(p))) return;
+                        if (!CODE_EXT_RE.test(norm)) return;
+                        if (isGitignored(norm)) return;
+
+                        if (debounceTimer) clearTimeout(debounceTimer);
+                        debounceTimer = setTimeout(() => {
+                            if (!cancelled && !isIndexingRef.current) {
+                                syncRepo(process.cwd()).catch(() => {});
+                            }
+                        }, 60_000);
+                    });
+                } catch {
+                    // Recursive fs.watch not supported on this platform/path
+                }
             } catch {
                 // Quiet background sync — never interrupt user session
             }
         })();
-        return () => { cancelled = true; };
-    }, [isInitializing]);
+
+        return () => {
+            cancelled = true;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            if (watcher) {
+                try { watcher.close(); } catch { /* ignore */ }
+            }
+        };
+    }, [isInitializing, indexEpoch]);
 
     // [IDLE SUBAGENT WAKE SYSTEM] — When the main agent is idle (no active turn, no queued
     // prompt) and a background subagent finishes or asks a question, the nudge added via
@@ -3668,8 +3723,9 @@ export default function App({ args = [] }) {
 
                 case '/index': {
                     if (isIndexing) break;
+                    const isForce = /(?:^|\s)(?:--force|-f)(?:\s|$)/.test(absoluteClean);
                     setIsIndexing(true);
-                    setIndexingStatus('Initializing EmbeddingGemma 2 & scanning workspace...');
+                    setIndexingStatus(isForce ? 'Clearing old index & scanning workspace...' : 'Initializing EmbeddingGemma 2 & scanning workspace...');
 
                     const appendFinalIndexMsg = (detail) => {
                         setMessages(prev => {
@@ -3688,7 +3744,7 @@ export default function App({ args = [] }) {
                         try {
                             const { indexRepoStream } = await import('./semantic-search/index.js');
                             let lastPct = '';
-                            for await (const event of indexRepoStream(process.cwd())) {
+                            for await (const event of indexRepoStream(process.cwd(), { force: isForce })) {
                                 if (event.type === 'model_download') {
                                     if (event.progress !== lastPct) {
                                         lastPct = event.progress;
@@ -3699,6 +3755,7 @@ export default function App({ args = [] }) {
                                 } else if (event.type === 'chunk') {
                                     setIndexingStatus(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
                                 } else if (event.type === 'complete') {
+                                    setIndexEpoch(e => e + 1);
                                     appendFinalIndexMsg(
                                         `Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files). SemanticSearch is now active for this workspace.`
                                     );
