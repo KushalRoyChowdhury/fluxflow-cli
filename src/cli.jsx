@@ -159,6 +159,16 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
             }
         };
 
+        const formatEta = (sec) => {
+            if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
+            if (sec <= 0) return ' ~0sec left';
+            if (sec < 60) return ` ~${Math.max(1, Math.round(sec))}sec left`;
+            if (sec < 3600) return ` ~${Math.round(sec / 60)}min left`;
+            const hrs = Math.floor(sec / 3600);
+            const mins = Math.round((sec % 3600) / 60);
+            return ` ~${hrs}hr ${mins}min left`;
+        };
+
         try {
             process.stdout.write('\n✦ Semantic Indexing\n');
             for await (const event of indexRepoStream(process.cwd(), { force: isForce })) {
@@ -169,9 +179,10 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                         repaintDownloads();
                     }
                 } else if (event.type === 'start') {
-                    writeSingleLine(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
+                    writeSingleLine(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...\n`);
+                    lastSingleLine = '';
                 } else if (event.type === 'chunk') {
-                    writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
+                    writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})${formatEta(event.etaSeconds)}`);
                 } else if (event.type === 'complete') {
                     if (inDownloadPhase || lastSingleLine) process.stdout.write('\n');
                     process.stdout.write(`✔ Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files).\n\n`);

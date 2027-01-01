@@ -3753,7 +3753,11 @@ export default function App({ args = [] }) {
                                 } else if (event.type === 'start') {
                                     setIndexingStatus(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
                                 } else if (event.type === 'chunk') {
-                                    setIndexingStatus(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
+                                    const sec = event.etaSeconds;
+                                    const eta = (sec !== null && sec !== undefined && Number.isFinite(sec))
+                                        ? (sec <= 0 ? ' ~0sec left' : sec < 60 ? ` ~${Math.max(1, Math.round(sec))}sec left` : sec < 3600 ? ` ~${Math.round(sec / 60)}min left` : ` ~${Math.floor(sec / 3600)}hr ${Math.round((sec % 3600) / 60)}min left`)
+                                        : '';
+                                    setIndexingStatus(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})${eta}`);
                                 } else if (event.type === 'complete') {
                                     setIndexEpoch(e => e + 1);
                                     appendFinalIndexMsg(

@@ -475,6 +475,10 @@ export async function* indexRepoStream(
     // Sort shortest -> longest so each batch has uniform token lengths
     allPendingChunks.sort((a, b) => a.text.length - b.text.length);
 
+    const totalChars = allPendingChunks.reduce((sum, c) => sum + c.text.length, 0);
+    let processedChars = 0;
+    const embedStartTime = Date.now();
+
     const MAX_BATCH_CHARS = 16000;
     let cursor = 0;
     while (cursor < allPendingChunks.length) {
@@ -520,11 +524,18 @@ export async function* indexRepoStream(
 
         processedChunks += batch.length;
         addedChunks += batch.length;
+        processedChars += batchChars;
+        const elapsedSec = (Date.now() - embedStartTime) / 1000;
+        const remainingChars = Math.max(0, totalChars - processedChars);
+        const etaSeconds = processedChars > 0 && elapsedSec > 0
+            ? Math.round((elapsedSec / processedChars) * remainingChars)
+            : null;
         const last = batch[batch.length - 1];
         yield {
             type: 'chunk',
             processedChunks,
             totalChunks,
+            etaSeconds,
             filePath: last.filePath,
             symbol: last.symbol,
             startLine: last.startLine,
