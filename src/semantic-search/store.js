@@ -85,6 +85,9 @@ class SemanticStore {
             const table = await this.getTable();
             if (!table) return false;
             try {
+                await table.optimize();
+            } catch { /* ignore optimize errors on older/empty tables */ }
+            try {
                 await table.createIndex('text', {
                     config: lancedb.Index.fts(),
                     replace: true,
