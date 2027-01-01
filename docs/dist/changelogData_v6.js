@@ -1,5 +1,5 @@
 export const changelogData_v = {
-    "6.16.5": {
+    "6.16.7": {
         "note": "JANUARY 01",
         "added": [],
         "changed": [
@@ -12,7 +12,7 @@ export const changelogData_v = {
         "note": "JANUARY 01. Happy New year everyone",
         "added": [
             "Added new tool `SemanticSeatch` with local embedding model (embeddinggemma2) for more richer understanding of a project to Agent.",
-            "Added new slash command `/index` as opt-in for workspace indexing."
+            "Added new slash command `/index` as opt-in for workspace semantic indexing.\n\n**Warning:** Before using `/index` to embed any workspace, ensure that at least **4 GB of free system memory (RAM)** is available to prevent OOM errors or excessive paging."
         ],
         "changed": [],
         "fixes": []
