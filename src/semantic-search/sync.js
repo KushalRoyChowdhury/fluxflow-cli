@@ -488,7 +488,7 @@ export async function* indexRepoStream(
         let batchChars = 0;
         while (cursor < allPendingChunks.length && batch.length < batchSize) {
             const nextLen = allPendingChunks[cursor].text.length;
-            if (batch.length >= 4 && batchChars + nextLen > MAX_BATCH_CHARS) break;
+            if (batch.length >= 2 && batchChars + nextLen > MAX_BATCH_CHARS) break;
             batch.push(allPendingChunks[cursor]);
             batchChars += nextLen;
             cursor++;
