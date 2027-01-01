@@ -7,6 +7,7 @@ import { FLUXFLOW_DIR, MODEL_DIR } from '../utils/paths.js';
 const MODEL_ID = 'onnx-community/embeddinggemma-2-ONNX';
 const DEFAULT_DIMS = 768;
 const DEFAULT_MODEL_CACHE = MODEL_DIR;
+const FP16_RELEASE_BASE = 'https://github.com/KushalRoyChowdhury/fluxflow-cli/releases/download/embedding_gemma_2_fp16_NaN_safe';
 
 // Silence onnxruntime-node C++ logs at module load before any Ort::Env is initialized
 try {
@@ -38,6 +39,7 @@ export async function getModelFingerprint() {
         'tokenizer.json',
         'tokenizer_config.json',
         'config.json',
+        path.join('onnx', 'model_fp16.onnx'),
         path.join('onnx', 'model_quantized.onnx'),
         path.join('onnx', 'model_int8.onnx'),
         path.join('onnx', 'model_q8.onnx'),
@@ -53,7 +55,7 @@ export async function getModelFingerprint() {
     }
 
     // For large external weights if present, include exact byte size + mtime
-    for (const wName of ['model_quantized.onnx_data', 'model_int8.onnx_data', 'model_q8.onnx_data']) {
+    for (const wName of ['model_fp16.onnx_data', 'model_quantized.onnx_data', 'model_int8.onnx_data', 'model_q8.onnx_data']) {
         const weightsPath = path.join(modelDir, 'onnx', wName);
         try {
             if (await fs.pathExists(weightsPath)) {
@@ -65,6 +67,109 @@ export async function getModelFingerprint() {
 
     cachedFingerprint = hash.digest('hex').slice(0, 24);
     return cachedFingerprint;
+}
+
+function resolvePreferredDevice() {
+    const override = process.env.FLUXFLOW_EMBED_DEVICE?.trim().toLowerCase();
+    if (override) return override;
+    try {
+        const supported = env.backends?.onnx?.getSupportedDevices?.() || [];
+        if (process.platform === 'win32' && supported.includes('dml')) return 'dml';
+        if (supported.includes('webgpu')) return 'webgpu';
+    } catch { /* ignore */ }
+    return 'cpu';
+}
+
+async function downloadWithProgress(url, destPath, label, onProgress) {
+    await fs.ensureDir(path.dirname(destPath));
+    const tmpPath = `${destPath}.tmp`;
+    try {
+        const res = await fetch(url, {
+            redirect: 'follow',
+            headers: { 'User-Agent': 'FluxFlow-Agent' },
+        });
+        if (!res.ok || !res.body) {
+            throw new Error(`HTTP ${res.status} downloading ${label}`);
+        }
+        const total = Number(res.headers.get('content-length')) || 0;
+        let received = 0;
+        let lastPct = -1;
+        const writer = fs.createWriteStream(tmpPath);
+
+        for await (const chunk of res.body) {
+            writer.write(chunk);
+            received += chunk.length;
+            if (onProgress && total > 0) {
+                const pct = Math.min(100, (received / total) * 100);
+                if (pct - lastPct >= 0.5 || pct === 100) {
+                    lastPct = pct;
+                    onProgress({ type: 'model_download', file: label, progress: pct.toFixed(1) });
+                }
+            }
+        }
+        await new Promise((resolve, reject) => {
+            writer.on('finish', resolve);
+            writer.on('error', reject);
+            writer.end();
+        });
+        await fs.move(tmpPath, destPath, { overwrite: true });
+    } catch (err) {
+        await fs.remove(tmpPath).catch(() => {});
+        throw err;
+    }
+}
+
+async function ensureLocalMixedFp16(cacheDir, onProgress = null) {
+    const onnxDir = path.join(cacheDir, ...MODEL_ID.split('/'), 'onnx');
+    const fp16Model = path.join(onnxDir, 'model_fp16.onnx');
+    const fp16Data = path.join(onnxDir, 'model_fp16.onnx_data');
+
+    if ((await fs.pathExists(fp16Model)) && (await fs.pathExists(fp16Data))) {
+        return true;
+    }
+
+    try {
+        if (!(await fs.pathExists(fp16Model))) {
+            await downloadWithProgress(`${FP16_RELEASE_BASE}/model_fp16.onnx`, fp16Model, 'onnx/model_fp16.onnx', onProgress);
+        }
+        if (!(await fs.pathExists(fp16Data))) {
+            await downloadWithProgress(`${FP16_RELEASE_BASE}/model_fp16.onnx_data`, fp16Data, 'onnx/model_fp16.onnx_data', onProgress);
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function loadModelWithFallback(config, extraOptions = {}, cacheDir = resolveModelCacheDir(), onProgress = null) {
+    const device = resolvePreferredDevice();
+    if (device !== 'cpu') {
+        const allowDownload = !extraOptions.local_files_only;
+        const hasFp16 = allowDownload
+            ? await ensureLocalMixedFp16(cacheDir, onProgress)
+            : (await fs.pathExists(path.join(cacheDir, ...MODEL_ID.split('/'), 'onnx', 'model_fp16.onnx'))) &&
+              (await fs.pathExists(path.join(cacheDir, ...MODEL_ID.split('/'), 'onnx', 'model_fp16.onnx_data')));
+
+        if (hasFp16) {
+            try {
+                return await AutoModel.from_pretrained(MODEL_ID, {
+                    config,
+                    dtype: 'fp16',
+                    device,
+                    local_files_only: true,
+                });
+            } catch {
+                // Fall back cleanly to int8 (q8) on CPU if GPU init fails
+            }
+        }
+    }
+
+    return AutoModel.from_pretrained(MODEL_ID, {
+        config,
+        dtype: 'q8',
+        device: 'cpu',
+        ...extraOptions,
+    });
 }
 
 /**
@@ -117,11 +222,7 @@ async function getEmbedder(onProgress = null) {
 
                     const [tokenizer, model] = await Promise.all([
                         AutoTokenizer.from_pretrained(MODEL_ID, { local_files_only: true }),
-                        AutoModel.from_pretrained(MODEL_ID, {
-                            config: localConfig,
-                            dtype: 'q8',
-                            local_files_only: true,
-                        }),
+                        loadModelWithFallback(localConfig, { local_files_only: true }, cacheDir),
                     ]);
                     return { tokenizer, model };
                 } catch {
@@ -134,11 +235,7 @@ async function getEmbedder(onProgress = null) {
 
                 const [tokenizer, model] = await Promise.all([
                     AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback }),
-                    AutoModel.from_pretrained(MODEL_ID, {
-                        config,
-                        dtype: 'q8',
-                        progress_callback,
-                    }),
+                    loadModelWithFallback(config, { progress_callback }, cacheDir, onProgress),
                 ]);
 
                 return { tokenizer, model };
@@ -166,6 +263,9 @@ function sliceAndNormalize(vec, dims) {
 
     for (let i = 0; i < targetDims; i++) {
         const val = vec[i];
+        if (!Number.isFinite(val)) {
+            throw new Error('EmbeddingGemma 2 produced non-finite (NaN/Inf) vector output.');
+        }
         out[i] = val;
         sumSq += val * val;
     }
