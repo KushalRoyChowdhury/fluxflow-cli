@@ -129,16 +129,32 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
     if (isIndexCli) {
         const isForce = args.includes('--force') || args.includes('-f');
         const { indexRepoStream } = await import('./semantic-search/index.js');
-        let activeCategory = null;
-        let lastLine = '';
+        const downloadLines = new Map();
+        let renderedCount = 0;
+        let inDownloadPhase = false;
+        let lastSingleLine = '';
 
-        const writeLine = (category, text) => {
-            if (activeCategory && activeCategory !== category) {
-                process.stdout.write('\n');
+        const repaintDownloads = () => {
+            if (renderedCount > 1) {
+                process.stdout.write(`\x1b[${renderedCount - 1}A`);
             }
-            activeCategory = category;
-            if (text !== lastLine) {
-                lastLine = text;
+            if (renderedCount > 0) {
+                process.stdout.write('\r\x1b[J');
+            }
+            const block = Array.from(downloadLines.values()).join('\n');
+            process.stdout.write(block);
+            renderedCount = downloadLines.size;
+            inDownloadPhase = true;
+        };
+
+        const writeSingleLine = (text) => {
+            if (inDownloadPhase) {
+                process.stdout.write('\n');
+                inDownloadPhase = false;
+                renderedCount = 0;
+            }
+            if (text !== lastSingleLine) {
+                lastSingleLine = text;
                 process.stdout.write(`\r\x1b[K${text}`);
             }
         };
@@ -147,19 +163,23 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
             process.stdout.write('\n✦ Semantic Indexing\n');
             for await (const event of indexRepoStream(process.cwd(), { force: isForce })) {
                 if (event.type === 'model_download') {
-                    writeLine(`dl:${event.file}`, `Downloading ${event.file}: ${event.progress}%`);
+                    const line = `Downloading ${event.file}: ${event.progress}%`;
+                    if (downloadLines.get(event.file) !== line) {
+                        downloadLines.set(event.file, line);
+                        repaintDownloads();
+                    }
                 } else if (event.type === 'start') {
-                    writeLine('scan', `Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
+                    writeSingleLine(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...`);
                 } else if (event.type === 'chunk') {
-                    writeLine('embed', `Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
+                    writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})`);
                 } else if (event.type === 'complete') {
-                    if (activeCategory) process.stdout.write('\n');
+                    if (inDownloadPhase || lastSingleLine) process.stdout.write('\n');
                     process.stdout.write(`✔ Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files).\n\n`);
                 }
             }
             process.exit(0);
         } catch (err) {
-            if (activeCategory) process.stdout.write('\n');
+            if (inDownloadPhase || lastSingleLine) process.stdout.write('\n');
             console.error(`✘ Semantic indexing failed: ${err?.message || String(err)}\n`);
             process.exit(1);
         }
