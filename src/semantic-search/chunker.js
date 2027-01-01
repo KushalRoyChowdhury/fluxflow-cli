@@ -93,13 +93,14 @@ function splitLineRange(
     symbol,
     type,
     windowLines = SUBCHUNK_LINES,
-    overlapLines = SUBCHUNK_OVERLAP
+    overlapLines = SUBCHUNK_OVERLAP,
+    breadcrumb = ''
 ) {
     const total = endLine - startLine + 1;
     const text = allLines.slice(startLine - 1, endLine).join('\n');
 
     if (total <= windowLines && text.length <= MAX_CHUNK_CHARS) {
-        return text.trim() ? [{ symbol, type, startLine, endLine, text }] : [];
+        return text.trim() ? [{ symbol, type, startLine, endLine, text, breadcrumb }] : [];
     }
 
     const chunks = [];
@@ -109,7 +110,7 @@ function splitLineRange(
         const subEnd = Math.min(endLine, subStart + windowLines - 1);
         const subText = allLines.slice(subStart - 1, subEnd).join('\n');
         if (subText.trim()) {
-            chunks.push({ symbol, type, startLine: subStart, endLine: subEnd, text: subText });
+            chunks.push({ symbol, type, startLine: subStart, endLine: subEnd, text: subText, breadcrumb });
         }
         if (subEnd >= endLine) break;
     }
@@ -186,54 +187,72 @@ function getControlBlockSymbol(node) {
     return clean || node.type;
 }
 
+function getControlShortTag(type) {
+    if (type.startsWith('if_')) return 'if';
+    if (type.startsWith('else_')) return 'else';
+    if (type === 'switch_statement') return 'switch';
+    if (type === 'switch_case' || type === 'switch_default') return 'case';
+    if (type.startsWith('try_')) return 'try';
+    if (type.startsWith('catch_')) return 'catch';
+    if (type.startsWith('for_')) return 'for';
+    if (type.startsWith('while_') || type.startsWith('do_')) return 'loop';
+    return type;
+}
+
 function collectAstChunks(rootNode, allLines) {
     const rawRanges = [];
     const seenRanges = new Set();
 
-    function pushRange(symbol, type, startLine, endLine) {
+    function pushRange(symbol, type, startLine, endLine, breadcrumb = '') {
         const key = `${startLine}:${endLine}`;
         if (seenRanges.has(key)) return;
         seenRanges.add(key);
-        rawRanges.push({ symbol, type, startLine, endLine });
+        rawRanges.push({ symbol, type, startLine, endLine, breadcrumb });
     }
 
-    function visit(node, depth = 0) {
+    function visit(node, depth = 0, scopeStack = []) {
         const type = node.type;
         const startLine = node.startPosition.row + 1;
         const endLine = node.endPosition.row + 1;
         const lineCount = endLine - startLine + 1;
 
         if (type === 'function_declaration' || type === 'function_definition' || type === 'generator_function_declaration') {
+            const name = getChildName(node);
+            const nextScope = name && name !== 'anonymous' ? [...scopeStack, name] : scopeStack;
             if (depth <= MAX_AST_DEPTH) {
-                pushRange(getChildName(node), 'function', startLine, endLine);
+                pushRange(name, 'function', startLine, endLine, nextScope.join(' > '));
             }
             if (depth < MAX_AST_DEPTH) {
                 for (const child of node.namedChildren) {
-                    visit(child, depth + 1);
+                    visit(child, depth + 1, nextScope);
                 }
             }
             return;
         }
 
         if (type === 'method_definition') {
+            const name = getChildName(node);
+            const nextScope = name && name !== 'anonymous' ? [...scopeStack, name] : scopeStack;
             if (depth <= MAX_AST_DEPTH) {
-                pushRange(getChildName(node), 'method', startLine, endLine);
+                pushRange(name, 'method', startLine, endLine, nextScope.join(' > '));
             }
             if (depth < MAX_AST_DEPTH) {
                 for (const child of node.namedChildren) {
-                    visit(child, depth + 1);
+                    visit(child, depth + 1, nextScope);
                 }
             }
             return;
         }
 
         if (type === 'class_declaration' || type === 'class_definition') {
+            const name = getChildName(node);
+            const nextScope = name && name !== 'anonymous' ? [...scopeStack, name] : scopeStack;
             if (depth <= MAX_AST_DEPTH && lineCount <= SUBCHUNK_LINES && node.text.length <= MAX_CHUNK_CHARS) {
-                pushRange(getChildName(node), 'class', startLine, endLine);
+                pushRange(name, 'class', startLine, endLine, nextScope.join(' > '));
             }
             if (depth < MAX_AST_DEPTH) {
                 for (const child of node.namedChildren) {
-                    visit(child, depth + 1);
+                    visit(child, depth + 1, nextScope);
                 }
             }
             return;
@@ -242,12 +261,13 @@ function collectAstChunks(rootNode, allLines) {
         if (type === 'export_statement' || type === 'lexical_declaration' || type === 'variable_declaration') {
             const fnInfo = extractNamedArrowOrFn(node);
             if (fnInfo) {
+                const nextScope = fnInfo.symbol && fnInfo.symbol !== 'anonymous' ? [...scopeStack, fnInfo.symbol] : scopeStack;
                 if (depth <= MAX_AST_DEPTH) {
-                    pushRange(fnInfo.symbol, fnInfo.type, startLine, endLine);
+                    pushRange(fnInfo.symbol, fnInfo.type, startLine, endLine, nextScope.join(' > '));
                 }
                 if (depth < MAX_AST_DEPTH) {
                     for (const child of node.namedChildren) {
-                        visit(child, depth + 1);
+                        visit(child, depth + 1, nextScope);
                     }
                 }
                 return;
@@ -257,11 +277,11 @@ function collectAstChunks(rootNode, allLines) {
         // Anonymous callbacks (e.g. useEffect, handlers) up to depth 4 if non-trivial
         if ((type === 'arrow_function' || type === 'function_expression') && depth <= MAX_AST_DEPTH) {
             if (lineCount >= MIN_ANON_FN_LINES) {
-                pushRange('anonymous', type === 'arrow_function' ? 'arrow_function' : 'function', startLine, endLine);
+                pushRange('anonymous', type === 'arrow_function' ? 'arrow_function' : 'function', startLine, endLine, scopeStack.join(' > '));
             }
             if (depth < MAX_AST_DEPTH) {
                 for (const child of node.namedChildren) {
-                    visit(child, depth + 1);
+                    visit(child, depth + 1, scopeStack);
                 }
             }
             return;
@@ -269,25 +289,26 @@ function collectAstChunks(rootNode, allLines) {
 
         // Control-flow blocks (if/else/switch/case/loops/try) only chunked separately if > 60 lines
         if (LARGE_CONTROL_TYPES.has(type)) {
+            const nextScope = [...scopeStack, getControlShortTag(type)];
             if (depth <= MAX_AST_DEPTH && lineCount > LARGE_BLOCK_LINES) {
-                pushRange(getControlBlockSymbol(node), 'block', startLine, endLine);
+                pushRange(getControlBlockSymbol(node), 'block', startLine, endLine, nextScope.join(' > '));
             }
             for (const child of node.namedChildren) {
-                visit(child, depth);
+                visit(child, depth, nextScope);
             }
             return;
         }
 
         for (const child of node.namedChildren) {
-            visit(child, depth);
+            visit(child, depth, scopeStack);
         }
     }
 
-    visit(rootNode, 0);
+    visit(rootNode, 0, []);
 
     const chunks = [];
     for (const item of rawRanges) {
-        chunks.push(...splitLineRange(allLines, item.startLine, item.endLine, item.symbol, item.type));
+        chunks.push(...splitLineRange(allLines, item.startLine, item.endLine, item.symbol, item.type, SUBCHUNK_LINES, SUBCHUNK_OVERLAP, item.breadcrumb));
     }
 
     // Collect uncovered top-level / glue code blocks so nothing in the file is invisible

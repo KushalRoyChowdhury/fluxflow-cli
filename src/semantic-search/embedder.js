@@ -251,7 +251,10 @@ export async function embedDocuments(items, { batchSize = 8, dims = DEFAULT_DIMS
         if (typeof item === 'string') {
             return `title: unknown | text: ${item}`;
         }
-        return `title: ${item.filePath || 'unknown'} | text: ${item.text}`;
+        const title = item.breadcrumb
+            ? `${item.filePath || 'unknown'} > ${item.breadcrumb}`
+            : (item.filePath || 'unknown');
+        return `title: ${title} | text: ${item.text}`;
     });
 
     const vectors = [];
