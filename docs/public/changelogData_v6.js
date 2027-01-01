@@ -1,4 +1,12 @@
 export const changelogData_v = {
+    "6.16.3": {
+        "note": "JANUARY 01",
+        "added": [],
+        "changed": [
+            "Improved embedding speed."
+        ],
+        "fixes": []
+    },
     "6.16.0": {
         "note": "JANUARY 01. Happy New year everyone",
         "added": [
