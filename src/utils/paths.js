@@ -114,6 +114,7 @@ export const CONTEXT_FILE = path.join(SECRET_DIR, 'context.json');
 export const PARSER_DIR = path.join(DATA_DIR, 'parsers');
 export const CU_CACHE_DIR = path.join(FLUXFLOW_DIR, '.cache', 'CU');
 export const THINKING_CONFIG_FILE = path.join(FLUXFLOW_DIR, 'thinking_config.json');
+export const MODEL_DIR = path.join(DATA_DIR, 'models');
 
 export const DEFAULT_EXCLUDES = [
     // --- The OG Clutter & VCS ---

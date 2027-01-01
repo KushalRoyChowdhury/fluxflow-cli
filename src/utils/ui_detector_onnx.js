@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import https from 'https';
 import os from 'os';
+import { MODEL_DIR } from '../utils/paths.js';
 
 /**
  * Lightweight UI Detection Model Engine (ONNX Runtime)
@@ -15,7 +16,6 @@ let isModelLoading = false;
 let modelLoadFailed = false;
 
 // Default model cache directory: ~/.fluxflow/models/
-const MODEL_DIR = path.join(os.homedir(), '.fluxflow', 'models');
 const MODEL_NAME = 'ui_detector_nano.onnx';
 const MODEL_PATH = path.join(MODEL_DIR, MODEL_NAME);
 

@@ -2,11 +2,11 @@ import crypto from 'node:crypto';
 import path from 'path';
 import fs from 'fs-extra';
 import { AutoConfig, AutoModel, AutoTokenizer, env } from '@huggingface/transformers';
-import { FLUXFLOW_DIR } from '../utils/paths.js';
+import { FLUXFLOW_DIR, MODEL_DIR } from '../utils/paths.js';
 
 const MODEL_ID = 'onnx-community/embeddinggemma-2-ONNX';
 const DEFAULT_DIMS = 768;
-const DEFAULT_MODEL_CACHE = path.join(FLUXFLOW_DIR, 'models');
+const DEFAULT_MODEL_CACHE = MODEL_DIR;
 
 // Silence onnxruntime-node C++ logs at module load before any Ort::Env is initialized
 try {
