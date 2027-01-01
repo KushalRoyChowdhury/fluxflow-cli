@@ -3755,13 +3755,17 @@ export default function App({ args = [] }) {
                                 } else if (event.type === 'chunk') {
                                     const sec = event.etaSeconds;
                                     const eta = (sec !== null && sec !== undefined && Number.isFinite(sec))
-                                        ? (sec <= 0 ? ' ~0sec left' : sec < 60 ? ` ~${Math.max(1, Math.round(sec))}sec left` : sec < 3600 ? ` ~${Math.round(sec / 60)}min left` : ` ~${Math.floor(sec / 3600)}hr ${Math.round((sec % 3600) / 60)}min left`)
+                                        ? (sec <= 0 ? ' ~0 sec left' : sec < 60 ? ` ~${Math.max(1, Math.round(sec))} sec left` : sec < 3600 ? ` ~${Math.round(sec / 60)} min left` : ` ~${Math.floor(sec / 3600)} hr ${Math.round((sec % 3600) / 60)} min left`)
                                         : '';
                                     setIndexingStatus(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})${eta}`);
                                 } else if (event.type === 'complete') {
                                     setIndexEpoch(e => e + 1);
+                                    const d = event.durationSeconds;
+                                    const took = d
+                                        ? (d < 60 ? ` in ${d} sec` : d < 3600 ? ` in ${Math.floor(d / 60)} min${d % 60 > 0 ? ` ${d % 60} sec` : ''}` : ` in ${Math.floor(d / 3600)} hr ${Math.round((d % 3600) / 60)} min`)
+                                        : '';
                                     appendFinalIndexMsg(
-                                        `Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files). SemanticSearch is now active for this workspace.`
+                                        `Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files)${took}. SemanticSearch is now active for this workspace.`
                                     );
                                 }
                             }

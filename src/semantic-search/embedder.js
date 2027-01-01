@@ -275,7 +275,7 @@ export async function embedDocuments(items, { batchSize = 16, maxBatchChars = MA
         let batchChars = 0;
         while (i < formatted.length && batch.length < batchSize) {
             const nextLen = formatted[i].length;
-            if (batch.length > 0 && batchChars + nextLen > maxBatchChars) break;
+            if (batch.length >= 4 && batchChars + nextLen > maxBatchChars) break;
             batch.push(formatted[i]);
             batchChars += nextLen;
             i++;

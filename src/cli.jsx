@@ -159,14 +159,28 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
             }
         };
 
+        const formatDuration = (sec) => {
+            if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
+            const s = Math.max(0, Math.round(sec));
+            if (s < 60) return `${s} sec`;
+            if (s < 3600) {
+                const m = Math.floor(s / 60);
+                const remS = s % 60;
+                return remS > 0 ? `${m} min ${remS} sec` : `${m} min`;
+            }
+            const hrs = Math.floor(s / 3600);
+            const mins = Math.round((s % 3600) / 60);
+            return `${hrs} hr ${mins} min`;
+        };
+
         const formatEta = (sec) => {
             if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
-            if (sec <= 0) return ' ~0sec left';
-            if (sec < 60) return ` ~${Math.max(1, Math.round(sec))}sec left`;
-            if (sec < 3600) return ` ~${Math.round(sec / 60)}min left`;
+            if (sec <= 0) return ' ~0 sec left';
+            if (sec < 60) return ` ~${Math.max(1, Math.round(sec))} sec left`;
+            if (sec < 3600) return ` ~${Math.round(sec / 60)} min left`;
             const hrs = Math.floor(sec / 3600);
             const mins = Math.round((sec % 3600) / 60);
-            return ` ~${hrs}hr ${mins}min left`;
+            return ` ~${hrs} hr ${mins} min left`;
         };
 
         try {
@@ -185,7 +199,8 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                     writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})${formatEta(event.etaSeconds)}`);
                 } else if (event.type === 'complete') {
                     if (inDownloadPhase || lastSingleLine) process.stdout.write('\n');
-                    process.stdout.write(`✔ Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files).\n\n`);
+                    const took = event.durationSeconds ? ` in ${formatDuration(event.durationSeconds)}` : '';
+                    process.stdout.write(`✔ Complete! Indexed ${event.addedChunks} new chunks (${event.totalFiles} files)${took}.\n\n`);
                 }
             }
             process.exit(0);

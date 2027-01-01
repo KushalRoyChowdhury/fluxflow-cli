@@ -172,6 +172,7 @@ export async function syncRepo(
         onProgress = null,
     } = {}
 ) {
+    const streamStartTime = Date.now();
     const absRoot = path.resolve(rootDir);
     const scanRoot = path.resolve(absRoot, targetDir);
     const indexBaseDir = indexDirName ? path.resolve(absRoot, indexDirName) : getWorkspaceIndexDir(absRoot);
@@ -297,6 +298,7 @@ export async function* indexRepoStream(
         force = false,
     } = {}
 ) {
+    const streamStartTime = Date.now();
     const absRoot = path.resolve(rootDir);
     const scanRoot = path.resolve(absRoot, targetDir);
     const indexBaseDir = indexDirName ? path.resolve(absRoot, indexDirName) : getWorkspaceIndexDir(absRoot);
@@ -486,7 +488,7 @@ export async function* indexRepoStream(
         let batchChars = 0;
         while (cursor < allPendingChunks.length && batch.length < batchSize) {
             const nextLen = allPendingChunks[cursor].text.length;
-            if (batch.length > 0 && batchChars + nextLen > MAX_BATCH_CHARS) break;
+            if (batch.length >= 4 && batchChars + nextLen > MAX_BATCH_CHARS) break;
             batch.push(allPendingChunks[cursor]);
             batchChars += nextLen;
             cursor++;
@@ -560,5 +562,6 @@ export async function* indexRepoStream(
         addedChunks,
         deletedChunks,
         removedFiles: removed,
+        durationSeconds: Math.max(1, Math.round((Date.now() - streamStartTime) / 1000)),
     };
 }
