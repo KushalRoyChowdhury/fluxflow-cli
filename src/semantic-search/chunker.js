@@ -12,6 +12,9 @@ const SUBCHUNK_LINES = 120;
 const SUBCHUNK_OVERLAP = 20;
 const FALLBACK_CHUNK_LINES = 100;
 const FALLBACK_OVERLAP = 20;
+const MAX_AST_DEPTH = 4;
+const LARGE_BLOCK_LINES = 60;
+const MIN_ANON_FN_LINES = 15;
 
 let parserInitPromise = null;
 const languageCache = new Map();
@@ -162,48 +165,76 @@ function extractNamedArrowOrFn(node) {
     return null;
 }
 
+const LARGE_CONTROL_TYPES = new Set([
+    'if_statement',
+    'else_clause',
+    'switch_statement',
+    'switch_case',
+    'switch_default',
+    'try_statement',
+    'catch_clause',
+    'for_statement',
+    'for_in_statement',
+    'for_of_statement',
+    'while_statement',
+    'do_statement',
+]);
+
+function getControlBlockSymbol(node) {
+    const firstLine = (node.text || '').split(/\r?\n/)[0].trim();
+    const clean = firstLine.replace(/\s+/g, ' ').slice(0, 48);
+    return clean || node.type;
+}
+
 function collectAstChunks(rootNode, allLines) {
     const rawRanges = [];
+    const seenRanges = new Set();
 
-    function visit(node) {
+    function pushRange(symbol, type, startLine, endLine) {
+        const key = `${startLine}:${endLine}`;
+        if (seenRanges.has(key)) return;
+        seenRanges.add(key);
+        rawRanges.push({ symbol, type, startLine, endLine });
+    }
+
+    function visit(node, depth = 0) {
         const type = node.type;
+        const startLine = node.startPosition.row + 1;
+        const endLine = node.endPosition.row + 1;
+        const lineCount = endLine - startLine + 1;
 
         if (type === 'function_declaration' || type === 'function_definition' || type === 'generator_function_declaration') {
-            rawRanges.push({
-                symbol: getChildName(node),
-                type: 'function',
-                startLine: node.startPosition.row + 1,
-                endLine: node.endPosition.row + 1,
-            });
+            if (depth <= MAX_AST_DEPTH) {
+                pushRange(getChildName(node), 'function', startLine, endLine);
+            }
+            if (depth < MAX_AST_DEPTH) {
+                for (const child of node.namedChildren) {
+                    visit(child, depth + 1);
+                }
+            }
             return;
         }
 
         if (type === 'method_definition') {
-            rawRanges.push({
-                symbol: getChildName(node),
-                type: 'method',
-                startLine: node.startPosition.row + 1,
-                endLine: node.endPosition.row + 1,
-            });
+            if (depth <= MAX_AST_DEPTH) {
+                pushRange(getChildName(node), 'method', startLine, endLine);
+            }
+            if (depth < MAX_AST_DEPTH) {
+                for (const child of node.namedChildren) {
+                    visit(child, depth + 1);
+                }
+            }
             return;
         }
 
         if (type === 'class_declaration' || type === 'class_definition') {
-            const startLine = node.startPosition.row + 1;
-            const endLine = node.endPosition.row + 1;
-            const lineCount = endLine - startLine + 1;
-            if (lineCount <= SUBCHUNK_LINES && node.text.length <= MAX_CHUNK_CHARS) {
-                rawRanges.push({
-                    symbol: getChildName(node),
-                    type: 'class',
-                    startLine,
-                    endLine,
-                });
-                return;
+            if (depth <= MAX_AST_DEPTH && lineCount <= SUBCHUNK_LINES && node.text.length <= MAX_CHUNK_CHARS) {
+                pushRange(getChildName(node), 'class', startLine, endLine);
             }
-            // Large class: recurse to extract individual methods
-            for (const child of node.namedChildren) {
-                visit(child);
+            if (depth < MAX_AST_DEPTH) {
+                for (const child of node.namedChildren) {
+                    visit(child, depth + 1);
+                }
             }
             return;
         }
@@ -211,22 +242,48 @@ function collectAstChunks(rootNode, allLines) {
         if (type === 'export_statement' || type === 'lexical_declaration' || type === 'variable_declaration') {
             const fnInfo = extractNamedArrowOrFn(node);
             if (fnInfo) {
-                rawRanges.push({
-                    symbol: fnInfo.symbol,
-                    type: fnInfo.type,
-                    startLine: node.startPosition.row + 1,
-                    endLine: node.endPosition.row + 1,
-                });
+                if (depth <= MAX_AST_DEPTH) {
+                    pushRange(fnInfo.symbol, fnInfo.type, startLine, endLine);
+                }
+                if (depth < MAX_AST_DEPTH) {
+                    for (const child of node.namedChildren) {
+                        visit(child, depth + 1);
+                    }
+                }
                 return;
             }
         }
 
+        // Anonymous callbacks (e.g. useEffect, handlers) up to depth 4 if non-trivial
+        if ((type === 'arrow_function' || type === 'function_expression') && depth <= MAX_AST_DEPTH) {
+            if (lineCount >= MIN_ANON_FN_LINES) {
+                pushRange('anonymous', type === 'arrow_function' ? 'arrow_function' : 'function', startLine, endLine);
+            }
+            if (depth < MAX_AST_DEPTH) {
+                for (const child of node.namedChildren) {
+                    visit(child, depth + 1);
+                }
+            }
+            return;
+        }
+
+        // Control-flow blocks (if/else/switch/case/loops/try) only chunked separately if > 60 lines
+        if (LARGE_CONTROL_TYPES.has(type)) {
+            if (depth <= MAX_AST_DEPTH && lineCount > LARGE_BLOCK_LINES) {
+                pushRange(getControlBlockSymbol(node), 'block', startLine, endLine);
+            }
+            for (const child of node.namedChildren) {
+                visit(child, depth);
+            }
+            return;
+        }
+
         for (const child of node.namedChildren) {
-            visit(child);
+            visit(child, depth);
         }
     }
 
-    visit(rootNode);
+    visit(rootNode, 0);
 
     const chunks = [];
     for (const item of rawRanges) {

@@ -4,7 +4,7 @@ import fs from 'fs-extra';
 import fg from 'fast-glob';
 import { minimatch } from 'minimatch';
 import { chunkFile } from './chunker.js';
-import { embedDocuments, ensureModelReady } from './embedder.js';
+import { embedDocuments, ensureModelReady, getModelFingerprint } from './embedder.js';
 import { getStore, escapeSqlString } from './store.js';
 import { setWorkspaceIndexed, getWorkspaceIndexDir } from './embed_state.js';
 
@@ -186,6 +186,14 @@ export async function syncRepo(
         }
     }
 
+    const currentModelHash = await getModelFingerprint();
+    if (manifest.__modelHash && manifest.__modelHash !== currentModelHash) {
+        const store = getStore(absRoot, indexDirName);
+        await store.deleteWhere('id IS NOT NULL');
+        manifest = {};
+    }
+    manifest.__modelHash = currentModelHash;
+
     const gitignores = await loadGitignorePatterns(absRoot);
     const extGlob = extensions.length === 1 ? extensions[0] : `{${extensions.join(',')}}`;
     const files = await fg(`**/*.${extGlob}`, {
@@ -206,6 +214,7 @@ export async function syncRepo(
 
     // Remove deleted files tracked in manifest (within scan scope)
     for (const trackedRel of Object.keys(manifest)) {
+        if (trackedRel.startsWith('__')) continue;
         if (isSubdirScan && !trackedRel.startsWith(`${scanPrefix}/`)) continue;
         if (!diskRelSet.has(trackedRel)) {
             await removeFile(trackedRel, { rootDir: absRoot, indexDirName });
@@ -346,6 +355,14 @@ export async function* indexRepoStream(
     await loadTask;
     if (dlError) throw dlError;
 
+    const currentModelHash = await getModelFingerprint();
+    if (!force && manifest.__modelHash && manifest.__modelHash !== currentModelHash) {
+        setWorkspaceIndexed(absRoot, false);
+        await store.deleteWhere('id IS NOT NULL');
+        manifest = {};
+    }
+    manifest.__modelHash = currentModelHash;
+
     // 2. Scan repository files
     const gitignores = await loadGitignorePatterns(absRoot);
     const extGlob = extensions.length === 1 ? extensions[0] : `{${extensions.join(',')}}`;
@@ -362,6 +379,7 @@ export async function* indexRepoStream(
 
     let removed = 0;
     for (const trackedRel of Object.keys(manifest)) {
+        if (trackedRel.startsWith('__')) continue;
         if (isSubdirScan && !trackedRel.startsWith(`${scanPrefix}/`)) continue;
         if (!diskRelSet.has(trackedRel)) {
             await removeFile(trackedRel, { rootDir: absRoot, indexDirName });

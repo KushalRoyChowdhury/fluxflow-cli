@@ -1,7 +1,12 @@
+import crypto from 'node:crypto';
+import path from 'path';
+import fs from 'fs-extra';
 import { AutoConfig, AutoModel, AutoTokenizer, env } from '@huggingface/transformers';
+import { FLUXFLOW_DIR } from '../utils/paths.js';
 
 const MODEL_ID = 'onnx-community/embeddinggemma-2-ONNX';
 const DEFAULT_DIMS = 768;
+const DEFAULT_MODEL_CACHE = path.join(FLUXFLOW_DIR, 'models');
 
 // Silence onnxruntime-node C++ logs at module load before any Ort::Env is initialized
 try {
@@ -12,6 +17,46 @@ try {
 } catch { /* ignore */ }
 
 let loaderPromise = null;
+let cachedFingerprint = null;
+
+function resolveModelCacheDir() {
+    return process.env.HF_HOME || DEFAULT_MODEL_CACHE;
+}
+
+/**
+ * Computes a deterministic fingerprint locking embeddings to the active model + tokenizer.
+ * @returns {Promise<string>}
+ */
+export async function getModelFingerprint() {
+    if (cachedFingerprint) return cachedFingerprint;
+
+    const cacheDir = resolveModelCacheDir();
+    const modelDir = path.join(cacheDir, ...MODEL_ID.split('/'));
+    const hash = crypto.createHash('sha256').update(`${MODEL_ID}:q4:text-only`).update('\n');
+
+    const smallFiles = ['tokenizer.json', 'tokenizer_config.json', 'config.json', path.join('onnx', 'model_q4.onnx')];
+    for (const rel of smallFiles) {
+        const full = path.join(modelDir, rel);
+        try {
+            if (await fs.pathExists(full)) {
+                const buf = await fs.readFile(full);
+                hash.update(rel).update(buf);
+            }
+        } catch { /* ignore */ }
+    }
+
+    // For large weights (~174MB), include exact byte size + mtime to avoid slow full-file reads
+    const weightsPath = path.join(modelDir, 'onnx', 'model_q4.onnx_data');
+    try {
+        if (await fs.pathExists(weightsPath)) {
+            const stat = await fs.stat(weightsPath);
+            hash.update(`weights:${stat.size}:${Math.trunc(stat.mtimeMs)}`);
+        }
+    } catch { /* ignore */ }
+
+    cachedFingerprint = hash.digest('hex').slice(0, 24);
+    return cachedFingerprint;
+}
 
 /**
  * Lazy-loads the EmbeddingGemma 2 tokenizer and text/code backbone model.
@@ -20,8 +65,21 @@ let loaderPromise = null;
 async function getEmbedder(onProgress = null) {
     if (!loaderPromise) {
         loaderPromise = (async () => {
-            if (process.env.HF_HOME) {
-                env.cacheDir = process.env.HF_HOME;
+            const cacheDir = resolveModelCacheDir();
+            await fs.ensureDir(cacheDir);
+            env.cacheDir = cacheDir;
+
+            // One-time migration from legacy node_modules/.cache if present
+            if (!process.env.HF_HOME) {
+                try {
+                    const targetModelDir = path.join(cacheDir, ...MODEL_ID.split('/'));
+                    if (!(await fs.pathExists(targetModelDir))) {
+                        const legacyCache = path.join(process.cwd(), 'node_modules', '@huggingface', 'transformers', '.cache', ...MODEL_ID.split('/'));
+                        if (await fs.pathExists(legacyCache)) {
+                            await fs.move(legacyCache, targetModelDir, { overwrite: false });
+                        }
+                    }
+                } catch { /* ignore migration errors */ }
             }
             // Prevent onnxruntime-node C++ logs from corrupting Ink's terminal cursor tracking
             try {
