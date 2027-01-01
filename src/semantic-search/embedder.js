@@ -32,9 +32,16 @@ export async function getModelFingerprint() {
 
     const cacheDir = resolveModelCacheDir();
     const modelDir = path.join(cacheDir, ...MODEL_ID.split('/'));
-    const hash = crypto.createHash('sha256').update(`${MODEL_ID}:q4:text-only`).update('\n');
+    const hash = crypto.createHash('sha256').update(`${MODEL_ID}:q8:text-only`).update('\n');
 
-    const smallFiles = ['tokenizer.json', 'tokenizer_config.json', 'config.json', path.join('onnx', 'model_q4.onnx')];
+    const smallFiles = [
+        'tokenizer.json',
+        'tokenizer_config.json',
+        'config.json',
+        path.join('onnx', 'model_quantized.onnx'),
+        path.join('onnx', 'model_int8.onnx'),
+        path.join('onnx', 'model_q8.onnx'),
+    ];
     for (const rel of smallFiles) {
         const full = path.join(modelDir, rel);
         try {
@@ -45,14 +52,16 @@ export async function getModelFingerprint() {
         } catch { /* ignore */ }
     }
 
-    // For large weights (~174MB), include exact byte size + mtime to avoid slow full-file reads
-    const weightsPath = path.join(modelDir, 'onnx', 'model_q4.onnx_data');
-    try {
-        if (await fs.pathExists(weightsPath)) {
-            const stat = await fs.stat(weightsPath);
-            hash.update(`weights:${stat.size}:${Math.trunc(stat.mtimeMs)}`);
-        }
-    } catch { /* ignore */ }
+    // For large external weights if present, include exact byte size + mtime
+    for (const wName of ['model_quantized.onnx_data', 'model_int8.onnx_data', 'model_q8.onnx_data']) {
+        const weightsPath = path.join(modelDir, 'onnx', wName);
+        try {
+            if (await fs.pathExists(weightsPath)) {
+                const stat = await fs.stat(weightsPath);
+                hash.update(`${wName}:${stat.size}:${Math.trunc(stat.mtimeMs)}`);
+            }
+        } catch { /* ignore */ }
+    }
 
     cachedFingerprint = hash.digest('hex').slice(0, 24);
     return cachedFingerprint;
@@ -110,7 +119,7 @@ async function getEmbedder(onProgress = null) {
                         AutoTokenizer.from_pretrained(MODEL_ID, { local_files_only: true }),
                         AutoModel.from_pretrained(MODEL_ID, {
                             config: localConfig,
-                            dtype: 'q4',
+                            dtype: 'q8',
                             local_files_only: true,
                         }),
                     ]);
@@ -127,7 +136,7 @@ async function getEmbedder(onProgress = null) {
                     AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback }),
                     AutoModel.from_pretrained(MODEL_ID, {
                         config,
-                        dtype: 'q4',
+                        dtype: 'q8',
                         progress_callback,
                     }),
                 ]);
@@ -243,7 +252,9 @@ export async function ensureModelReady(onProgress = null) {
  * @param {{ batchSize?: number, dims?: number }} [options]
  * @returns {Promise<number[][]>}
  */
-export async function embedDocuments(items, { batchSize = 8, dims = DEFAULT_DIMS, onProgress = null } = {}) {
+const MAX_BATCH_CHARS = 16000;
+
+export async function embedDocuments(items, { batchSize = 16, maxBatchChars = MAX_BATCH_CHARS, dims = DEFAULT_DIMS, onProgress = null } = {}) {
     if (!items || items.length === 0) return [];
 
     const { tokenizer, model } = await getEmbedder(onProgress);
@@ -258,8 +269,17 @@ export async function embedDocuments(items, { batchSize = 8, dims = DEFAULT_DIMS
     });
 
     const vectors = [];
-    for (let i = 0; i < formatted.length; i += batchSize) {
-        const batch = formatted.slice(i, i + batchSize);
+    let i = 0;
+    while (i < formatted.length) {
+        const batch = [];
+        let batchChars = 0;
+        while (i < formatted.length && batch.length < batchSize) {
+            const nextLen = formatted[i].length;
+            if (batch.length > 0 && batchChars + nextLen > maxBatchChars) break;
+            batch.push(formatted[i]);
+            batchChars += nextLen;
+            i++;
+        }
         const inputs = await tokenizer(batch, {
             padding: true,
             truncation: true,

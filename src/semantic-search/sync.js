@@ -79,7 +79,7 @@ export async function syncFile(
         rootDir = process.cwd(),
         indexDirName = null,
         dims = 768,
-        batchSize = 8,
+        batchSize = 16,
         rebuildFts = true,
         onProgress = null,
     } = {}
@@ -168,7 +168,7 @@ export async function syncRepo(
         indexDirName = null,
         extensions = DEFAULT_EXTENSIONS,
         dims = 768,
-        batchSize = 8,
+        batchSize = 16,
         onProgress = null,
     } = {}
 ) {
@@ -293,6 +293,7 @@ export async function* indexRepoStream(
         indexDirName = null,
         extensions = DEFAULT_EXTENSIONS,
         dims = 768,
+        batchSize = 16,
         force = false,
     } = {}
 ) {
@@ -450,44 +451,88 @@ export async function* indexRepoStream(
         totalChunks,
     };
 
-    // 4. Embed and persist chunk-by-chunk
+    // 4. Length-sorted batch embedding (minimizes padding waste on CPU)
     await fs.ensureDir(path.dirname(manifestPath));
     let processedChunks = 0;
     let addedChunks = 0;
 
+    const remainingPerFile = new Map();
+    const allPendingChunks = [];
     for (const fileEntry of pendingFiles) {
-        for (const chunk of fileEntry.toAdd) {
-            const [vector] = await embedDocuments([chunk], { batchSize: 1, dims });
-            await store.addRows([
-                {
-                    id: `${fileEntry.relPath}::${chunk.hash}`,
-                    filePath: fileEntry.relPath,
-                    symbol: chunk.symbol,
-                    type: chunk.type,
-                    startLine: chunk.startLine,
-                    endLine: chunk.endLine,
-                    hash: chunk.hash,
-                    text: chunk.text,
-                    vector,
-                },
-            ]);
+        if (fileEntry.toAdd.length === 0) {
+            manifest[fileEntry.relPath] = fileEntry.mtimeMs;
+        } else {
+            remainingPerFile.set(fileEntry.relPath, {
+                count: fileEntry.toAdd.length,
+                mtimeMs: fileEntry.mtimeMs,
+            });
+            for (const chunk of fileEntry.toAdd) {
+                allPendingChunks.push(chunk);
+            }
+        }
+    }
 
-            processedChunks++;
-            addedChunks++;
-            yield {
-                type: 'chunk',
-                processedChunks,
-                totalChunks,
-                filePath: fileEntry.relPath,
-                symbol: chunk.symbol,
-                startLine: chunk.startLine,
-                endLine: chunk.endLine,
-            };
+    // Sort shortest -> longest so each batch has uniform token lengths
+    allPendingChunks.sort((a, b) => a.text.length - b.text.length);
+
+    const MAX_BATCH_CHARS = 16000;
+    let cursor = 0;
+    while (cursor < allPendingChunks.length) {
+        const batch = [];
+        let batchChars = 0;
+        while (cursor < allPendingChunks.length && batch.length < batchSize) {
+            const nextLen = allPendingChunks[cursor].text.length;
+            if (batch.length > 0 && batchChars + nextLen > MAX_BATCH_CHARS) break;
+            batch.push(allPendingChunks[cursor]);
+            batchChars += nextLen;
+            cursor++;
+        }
+        const vectors = await embedDocuments(batch, { batchSize, dims });
+        const rows = batch.map((chunk, idx) => ({
+            id: `${chunk.filePath}::${chunk.hash}`,
+            filePath: chunk.filePath,
+            symbol: chunk.symbol,
+            type: chunk.type,
+            startLine: chunk.startLine,
+            endLine: chunk.endLine,
+            hash: chunk.hash,
+            text: chunk.text,
+            vector: vectors[idx],
+        }));
+
+        await store.addRows(rows);
+
+        let manifestDirty = false;
+        for (const chunk of batch) {
+            const tracker = remainingPerFile.get(chunk.filePath);
+            if (tracker) {
+                tracker.count--;
+                if (tracker.count <= 0) {
+                    manifest[chunk.filePath] = tracker.mtimeMs;
+                    remainingPerFile.delete(chunk.filePath);
+                    manifestDirty = true;
+                }
+            }
+        }
+        if (manifestDirty) {
+            await fs.writeJson(manifestPath, manifest, { spaces: 2 });
         }
 
-        manifest[fileEntry.relPath] = fileEntry.mtimeMs;
-        await fs.writeJson(manifestPath, manifest, { spaces: 2 });
+        processedChunks += batch.length;
+        addedChunks += batch.length;
+        const last = batch[batch.length - 1];
+        yield {
+            type: 'chunk',
+            processedChunks,
+            totalChunks,
+            filePath: last.filePath,
+            symbol: last.symbol,
+            startLine: last.startLine,
+            endLine: last.endLine,
+        };
     }
+
+    await fs.writeJson(manifestPath, manifest, { spaces: 2 });
 
     if (addedChunks > 0 || deletedChunks > 0 || removed > 0) {
         await store.ensureFtsIndex();
