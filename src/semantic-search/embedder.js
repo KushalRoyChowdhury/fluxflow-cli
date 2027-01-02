@@ -354,7 +354,7 @@ export async function ensureModelReady(onProgress = null) {
  */
 const MAX_BATCH_CHARS = 16000;
 
-export async function embedDocuments(items, { batchSize = 16, maxBatchChars = MAX_BATCH_CHARS, dims = DEFAULT_DIMS, onProgress = null } = {}) {
+export async function embedDocuments(items, { batchSize = 8, maxBatchChars = MAX_BATCH_CHARS, dims = DEFAULT_DIMS, onProgress = null } = {}) {
     if (!items || items.length === 0) return [];
 
     const { tokenizer, model } = await getEmbedder(onProgress);

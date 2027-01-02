@@ -79,7 +79,7 @@ export async function syncFile(
         rootDir = process.cwd(),
         indexDirName = null,
         dims = 768,
-        batchSize = 16,
+        batchSize = 8,
         rebuildFts = true,
         onProgress = null,
     } = {}
@@ -168,7 +168,7 @@ export async function syncRepo(
         indexDirName = null,
         extensions = DEFAULT_EXTENSIONS,
         dims = 768,
-        batchSize = 16,
+        batchSize = 8,
         onProgress = null,
     } = {}
 ) {
@@ -294,7 +294,7 @@ export async function* indexRepoStream(
         indexDirName = null,
         extensions = DEFAULT_EXTENSIONS,
         dims = 768,
-        batchSize = 16,
+        batchSize = 8,
         force = false,
     } = {}
 ) {
