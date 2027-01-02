@@ -368,7 +368,8 @@ export async function embedDocuments(items, { batchSize = 8, maxBatchChars = MAX
         return `title: ${title} | text: ${item.text}`;
     });
 
-    const vectors = [];
+    // Build adaptive batches first so we can pipeline tokenization of N+1 during model(N)
+    const batches = [];
     let i = 0;
     while (i < formatted.length) {
         const batch = [];
@@ -380,12 +381,22 @@ export async function embedDocuments(items, { batchSize = 8, maxBatchChars = MAX
             batchChars += nextLen;
             i++;
         }
-        const inputs = await tokenizer(batch, {
-            padding: true,
-            truncation: true,
-        });
+        batches.push(batch);
+    }
+
+    const vectors = [];
+    let nextInputsPromise = batches.length > 0
+        ? tokenizer(batches[0], { padding: true, truncation: true })
+        : null;
+
+    for (let b = 0; b < batches.length; b++) {
+        const inputs = await nextInputsPromise;
+        // Pre-tokenize batch N+1 while batch N runs on GPU/CPU
+        nextInputsPromise = b + 1 < batches.length
+            ? tokenizer(batches[b + 1], { padding: true, truncation: true })
+            : null;
         const outputs = await model(inputs);
-        const batchVecs = extractBatchVectors(outputs, inputs.attention_mask, batch.length, dims);
+        const batchVecs = extractBatchVectors(outputs, inputs.attention_mask, batches[b].length, dims);
         vectors.push(...batchVecs);
     }
 

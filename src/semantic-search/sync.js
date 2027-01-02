@@ -482,6 +482,23 @@ export async function* indexRepoStream(
     const embedStartTime = Date.now();
 
     const MAX_BATCH_CHARS = 16000;
+    const DB_FLUSH_THRESHOLD = 64;
+    const pendingRows = [];
+    const pendingCompletedFiles = [];
+
+    const flushToDb = async () => {
+        if (pendingRows.length === 0) return;
+        await store.addRows(pendingRows.splice(0, pendingRows.length));
+        if (pendingCompletedFiles.length > 0) {
+            for (const { filePath, mtimeMs } of pendingCompletedFiles.splice(0, pendingCompletedFiles.length)) {
+                manifest[filePath] = mtimeMs;
+            }
+            await fs.writeJson(manifestPath, manifest, { spaces: 2 });
+        }
+    };
+
+    // Build all adaptive batches up front so we can pipeline batch N+1 embedding/DB flush
+    const batches = [];
     let cursor = 0;
     while (cursor < allPendingChunks.length) {
         const batch = [];
@@ -493,35 +510,40 @@ export async function* indexRepoStream(
             batchChars += nextLen;
             cursor++;
         }
+        batches.push({ batch, batchChars });
+    }
+
+    for (let b = 0; b < batches.length; b++) {
+        const { batch, batchChars } = batches[b];
         const vectors = await embedDocuments(batch, { batchSize, dims });
-        const rows = batch.map((chunk, idx) => ({
-            id: `${chunk.filePath}::${chunk.hash}`,
-            filePath: chunk.filePath,
-            symbol: chunk.symbol,
-            type: chunk.type,
-            startLine: chunk.startLine,
-            endLine: chunk.endLine,
-            hash: chunk.hash,
-            text: chunk.text,
-            vector: vectors[idx],
-        }));
+        for (let idx = 0; idx < batch.length; idx++) {
+            const chunk = batch[idx];
+            pendingRows.push({
+                id: `${chunk.filePath}::${chunk.hash}`,
+                filePath: chunk.filePath,
+                symbol: chunk.symbol,
+                type: chunk.type,
+                startLine: chunk.startLine,
+                endLine: chunk.endLine,
+                hash: chunk.hash,
+                text: chunk.text,
+                vector: vectors[idx],
+            });
+        }
 
-        await store.addRows(rows);
-
-        let manifestDirty = false;
         for (const chunk of batch) {
             const tracker = remainingPerFile.get(chunk.filePath);
             if (tracker) {
                 tracker.count--;
                 if (tracker.count <= 0) {
-                    manifest[chunk.filePath] = tracker.mtimeMs;
+                    pendingCompletedFiles.push({ filePath: chunk.filePath, mtimeMs: tracker.mtimeMs });
                     remainingPerFile.delete(chunk.filePath);
-                    manifestDirty = true;
                 }
             }
         }
-        if (manifestDirty) {
-            await fs.writeJson(manifestPath, manifest, { spaces: 2 });
+
+        if (pendingRows.length >= DB_FLUSH_THRESHOLD) {
+            await flushToDb();
         }
 
         processedChunks += batch.length;
@@ -545,6 +567,7 @@ export async function* indexRepoStream(
         };
     }
 
+    await flushToDb();
     await fs.writeJson(manifestPath, manifest, { spaces: 2 });
 
     if (addedChunks > 0 || deletedChunks > 0 || removed > 0) {
