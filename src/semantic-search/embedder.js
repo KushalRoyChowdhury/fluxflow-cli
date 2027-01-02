@@ -396,7 +396,7 @@ export async function ensureModelReady(onProgress = null) {
  * @returns {Promise<number[][]>}
  */
 const MAX_PADDED_TOKENS = 3600;
-const MAX_SEQ_TOKENS = 2048;
+const MAX_SEQ_TOKENS = 1024;
 
 function isRecoverableGpuError(err) {
     const msg = String(err?.message || err);

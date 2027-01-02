@@ -7,7 +7,7 @@ import { PARSER_DIR } from '../utils/paths.js';
 const require = createRequire(import.meta.url);
 const TreeSitter = require('web-tree-sitter');
 
-const MAX_CHUNK_CHARS = 6000; // ~1,500 tokens
+const MAX_CHUNK_CHARS = 3500; // ~900 tokens (keeps DirectML FP16 NaN-free)
 const SUBCHUNK_LINES = 120;
 const SUBCHUNK_OVERLAP = 20;
 const FALLBACK_CHUNK_LINES = 100;
