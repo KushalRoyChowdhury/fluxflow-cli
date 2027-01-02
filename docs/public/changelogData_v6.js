@@ -1,7 +1,9 @@
 export const changelogData_v = {
-    "6.16.7": {
-        "note": "JANUARY 01",
-        "added": [],
+    "6.17.0": {
+        "note": "JANUARY 02",
+        "added": [
+            "Added GPU Acceleration for embedding."
+        ],
         "changed": [
             "Improved embedding speed.",
             "Added timer for ETA."
