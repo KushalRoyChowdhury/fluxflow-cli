@@ -196,7 +196,7 @@ if (isBundled && !process.execArgv.some(arg => arg.includes('max-old-space-size'
                     writeSingleLine(`Found ${event.totalChunks} chunks across ${event.pendingFiles} pending files...\n`);
                     lastSingleLine = '';
                 } else if (event.type === 'chunk') {
-                    writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks} (${event.filePath}:${event.startLine}-${event.endLine})${formatEta(event.etaSeconds)}`);
+                    writeSingleLine(`Embedding ${event.processedChunks}/${event.totalChunks}${formatEta(event.etaSeconds)}`);
                 } else if (event.type === 'complete') {
                     if (inDownloadPhase || lastSingleLine) process.stdout.write('\n');
                     const took = event.durationSeconds ? ` in ${formatDuration(event.durationSeconds)}` : '';
