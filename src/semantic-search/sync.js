@@ -481,7 +481,7 @@ export async function* indexRepoStream(
     let processedChars = 0;
     const embedStartTime = Date.now();
 
-    const MAX_BATCH_CHARS = 16000;
+    const MAX_PADDED_CHARS = 6000;
     const DB_FLUSH_THRESHOLD = 64;
     const pendingRows = [];
     const pendingCompletedFiles = [];
@@ -497,17 +497,20 @@ export async function* indexRepoStream(
         }
     };
 
-    // Build all adaptive batches up front so we can pipeline batch N+1 embedding/DB flush
+    // Build padded-cost adaptive batches: (count * maxLenInBatch) <= MAX_PADDED_CHARS
     const batches = [];
     let cursor = 0;
     while (cursor < allPendingChunks.length) {
         const batch = [];
         let batchChars = 0;
+        let maxLen = 0;
         while (cursor < allPendingChunks.length && batch.length < batchSize) {
             const nextLen = allPendingChunks[cursor].text.length;
-            if (batch.length >= 2 && batchChars + nextLen > MAX_BATCH_CHARS) break;
+            const nextMax = Math.max(maxLen, nextLen);
+            if (batch.length >= 1 && (batch.length + 1) * nextMax > MAX_PADDED_CHARS) break;
             batch.push(allPendingChunks[cursor]);
             batchChars += nextLen;
+            maxLen = nextMax;
             cursor++;
         }
         batches.push({ batch, batchChars });

@@ -18,6 +18,49 @@ try {
 } catch { /* ignore */ }
 
 let loaderPromise = null;
+let cpuFallbackModelPromise = null;
+
+async function getCpuFallbackModel() {
+    if (!cpuFallbackModelPromise) {
+        cpuFallbackModelPromise = (async () => {
+            const cacheDir = resolveModelCacheDir();
+            await fs.ensureDir(cacheDir);
+            env.cacheDir = cacheDir;
+            const origWarn = console.warn;
+            console.warn = () => {};
+            try {
+                let config;
+                try {
+                    config = await AutoConfig.from_pretrained(MODEL_ID, { local_files_only: true });
+                } catch {
+                    config = await AutoConfig.from_pretrained(MODEL_ID);
+                }
+                config.vision_config = null;
+                config.audio_config = null;
+                try {
+                    return await AutoModel.from_pretrained(MODEL_ID, {
+                        config,
+                        dtype: 'q8',
+                        device: 'cpu',
+                        local_files_only: true,
+                    });
+                } catch {
+                    return await AutoModel.from_pretrained(MODEL_ID, {
+                        config,
+                        dtype: 'q8',
+                        device: 'cpu',
+                    });
+                }
+            } finally {
+                console.warn = origWarn;
+            }
+        })().catch((err) => {
+            cpuFallbackModelPromise = null;
+            throw err;
+        });
+    }
+    return cpuFallbackModelPromise;
+}
 let cachedFingerprint = null;
 
 function resolveModelCacheDir() {
@@ -352,9 +395,54 @@ export async function ensureModelReady(onProgress = null) {
  * @param {{ batchSize?: number, dims?: number }} [options]
  * @returns {Promise<number[][]>}
  */
-const MAX_BATCH_CHARS = 16000;
+const MAX_PADDED_TOKENS = 3600;
+const MAX_SEQ_TOKENS = 2048;
 
-export async function embedDocuments(items, { batchSize = 8, maxBatchChars = MAX_BATCH_CHARS, dims = DEFAULT_DIMS, onProgress = null } = {}) {
+function isRecoverableGpuError(err) {
+    const msg = String(err?.message || err);
+    return msg.includes('8007000E')
+        || msg.toLowerCase().includes('not enough memory')
+        || msg.includes('non-finite');
+}
+
+async function runSingleWithCpuFallback(tokenizer, model, single, dims) {
+    try {
+        const inputs = await tokenizer([single], { padding: true, truncation: true, max_length: MAX_SEQ_TOKENS });
+        const outputs = await model(inputs);
+        const [vec] = extractBatchVectors(outputs, inputs.attention_mask, 1, dims);
+        return vec;
+    } catch (err) {
+        if (!isRecoverableGpuError(err)) throw err;
+        const cpuModel = await getCpuFallbackModel();
+        const inputs = await tokenizer([single], { padding: true, truncation: true, max_length: MAX_SEQ_TOKENS });
+        const outputs = await cpuModel(inputs);
+        const [vec] = extractBatchVectors(outputs, inputs.attention_mask, 1, dims);
+        return vec;
+    }
+}
+
+/**
+ * Runs model inference on a single batch, splitting to size 1 (and CPU q8 fallback)
+ * if DirectML hits OOM (8007000E) or FP16 NaN/Inf overflow.
+ */
+async function runBatchWithOomGuard(tokenizer, model, batch, dims) {
+    try {
+        const inputs = await tokenizer(batch, { padding: true, truncation: true, max_length: MAX_SEQ_TOKENS });
+        const outputs = await model(inputs);
+        return extractBatchVectors(outputs, inputs.attention_mask, batch.length, dims);
+    } catch (err) {
+        if (isRecoverableGpuError(err)) {
+            const vectors = [];
+            for (const single of batch) {
+                vectors.push(await runSingleWithCpuFallback(tokenizer, model, single, dims));
+            }
+            return vectors;
+        }
+        throw err;
+    }
+}
+
+export async function embedDocuments(items, { batchSize = 8, maxPaddedTokens = MAX_PADDED_TOKENS, dims = DEFAULT_DIMS, onProgress = null } = {}) {
     if (!items || items.length === 0) return [];
 
     const { tokenizer, model } = await getEmbedder(onProgress);
@@ -368,36 +456,60 @@ export async function embedDocuments(items, { batchSize = 8, maxBatchChars = MAX
         return `title: ${title} | text: ${item.text}`;
     });
 
-    // Build adaptive batches first so we can pipeline tokenization of N+1 during model(N)
+    // Measure exact token lengths so dense/minified code never blows the GPU memory budget
+    const entries = await Promise.all(
+        formatted.map(async (text, idx) => {
+            const enc = await tokenizer(text, { padding: false, truncation: true, max_length: MAX_SEQ_TOKENS });
+            const tokenLen = enc?.input_ids?.dims?.[1] ?? enc?.input_ids?.data?.length ?? text.length;
+            return { idx, text, tokenLen };
+        })
+    );
+
+    // Sort by token length ascending so similar-length chunks pack together with minimal padding waste
+    entries.sort((a, b) => a.tokenLen - b.tokenLen);
+
+    // Build padded-cost adaptive batches: (count * maxTokenLenInBatch) <= maxPaddedTokens
     const batches = [];
     let i = 0;
-    while (i < formatted.length) {
+    while (i < entries.length) {
         const batch = [];
-        let batchChars = 0;
-        while (i < formatted.length && batch.length < batchSize) {
-            const nextLen = formatted[i].length;
-            if (batch.length >= 2 && batchChars + nextLen > maxBatchChars) break;
-            batch.push(formatted[i]);
-            batchChars += nextLen;
+        let maxLen = 0;
+        while (i < entries.length && batch.length < batchSize) {
+            const nextLen = entries[i].tokenLen;
+            const nextMax = Math.max(maxLen, nextLen);
+            if (batch.length >= 1 && (batch.length + 1) * nextMax > maxPaddedTokens) break;
+            batch.push(entries[i]);
+            maxLen = nextMax;
             i++;
         }
         batches.push(batch);
     }
 
-    const vectors = [];
+    const vectors = new Array(items.length);
+    const batchTexts = (b) => batches[b].map((e) => e.text);
     let nextInputsPromise = batches.length > 0
-        ? tokenizer(batches[0], { padding: true, truncation: true })
+        ? tokenizer(batchTexts(0), { padding: true, truncation: true, max_length: MAX_SEQ_TOKENS })
         : null;
 
     for (let b = 0; b < batches.length; b++) {
-        const inputs = await nextInputsPromise;
-        // Pre-tokenize batch N+1 while batch N runs on GPU/CPU
-        nextInputsPromise = b + 1 < batches.length
-            ? tokenizer(batches[b + 1], { padding: true, truncation: true })
-            : null;
-        const outputs = await model(inputs);
-        const batchVecs = extractBatchVectors(outputs, inputs.attention_mask, batches[b].length, dims);
-        vectors.push(...batchVecs);
+        let batchVecs;
+        try {
+            const inputs = await nextInputsPromise;
+            nextInputsPromise = b + 1 < batches.length
+                ? tokenizer(batchTexts(b + 1), { padding: true, truncation: true, max_length: MAX_SEQ_TOKENS })
+                : null;
+            const outputs = await model(inputs);
+            batchVecs = extractBatchVectors(outputs, inputs.attention_mask, batches[b].length, dims);
+        } catch (err) {
+            if (isRecoverableGpuError(err)) {
+                batchVecs = await runBatchWithOomGuard(tokenizer, model, batchTexts(b), dims);
+            } else {
+                throw err;
+            }
+        }
+        for (let j = 0; j < batches[b].length; j++) {
+            vectors[batches[b][j].idx] = batchVecs[j];
+        }
     }
 
     return vectors;
@@ -415,6 +527,7 @@ export async function embedQuery(query, { dims = DEFAULT_DIMS, onProgress = null
     const inputs = await tokenizer(formatted, {
         padding: true,
         truncation: true,
+        max_length: MAX_SEQ_TOKENS,
     });
     const outputs = await model(inputs);
     const [vector] = extractBatchVectors(outputs, inputs.attention_mask, 1, dims);
